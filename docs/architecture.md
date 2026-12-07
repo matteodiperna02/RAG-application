@@ -13,7 +13,7 @@ A PDF question-answering app:
 1. **Ingest:** the user uploads a PDF. It is read, split into chunks, embedded with OpenAI and stored in a Qdrant vector database.
 2. **Query:** the user asks a question. The question is embedded, the most similar chunks are retrieved from Qdrant, and an OpenAI chat model answers using only those chunks as context. The answer is returned with its sources.
 
-Both workflows run as **Inngest functions**, which adds retries, step-level logging and tracing, throttling, rate limiting and concurrency control on top of a normal FastAPI app.
+Both workflows run as **Inngest functions**, which adds retries, step-level logging and tracing, throttling, rate limiting and concurrency control on top of a normal FastAPI app. How Inngest works is explained in [inngest.md](inngest.md).
 
 ---
 
@@ -91,7 +91,7 @@ Direct dependencies from `pyproject.toml`. Versions are those installed in `.ven
 | Package | Installed | Role in this project |
 |---|---|---|
 | **fastapi** | 0.165.2 | Web framework for the backend API. Hosts the `/api/inngest` endpoint that the Inngest server calls to run our functions. Normal REST endpoints can live next to it. |
-| **uvicorn** | 0.56.0 | ASGI server that runs FastAPI: `uv run uvicorn main:app`. Its logger (`uvicorn`) is passed to the Inngest client. |
+| **uvicorn** | 0.56.0 | ASGI server that runs FastAPI: `uv run uvicorn rag_application.main:app --reload`. Its logger (`uvicorn`) is passed to the Inngest client. |
 | **inngest** | 0.5.20 | Orchestration and observability. Python SDK: `inngest.Inngest` client (`app_id="rag_app"`, `is_production=False`, `serializer=inngest.PydanticSerializer()`), `@client.create_function(fn_id=..., trigger=inngest.TriggerEvent(event=...))`, `ctx.step.run(...)` for retryable, traced steps, `ctx.step.ai.infer(...)` with `inngest.experimental.ai.openai.Adapter` for traced LLM calls, `client.send(inngest.Event(...))` from the UI. Gives retries, logs, run history, throttling and rate limiting. |
 | **llama-index-core** | 0.14.26 | LlamaIndex core. Here it is used only for `SentenceSplitter` (`llama_index.core.node_parser`), which turns long text into overlapping chunks before embedding. |
 | **llama-index-readers-file** | 0.8.0 | File readers for LlamaIndex. `PDFReader` (`llama_index.readers.file`) extracts text from PDFs (backed by `pypdf`). |
@@ -120,7 +120,7 @@ uv sync                                   # 1. install dependencies
 echo "OPENAI_API_KEY=sk-..." > .env       #    configure secrets
 docker run -d --name qdrantRagDb -p 6333:6333 \
   -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant      # 2. vector DB
-uv run uvicorn main:app                   # 3. API on :8000
+uv run uvicorn rag_application.main:app --reload   # 3. API on :8000
 npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery   # 4. Inngest on :8288
 uv run streamlit run streamlit_app.py     # 5. UI
 ```
