@@ -9,3 +9,7 @@
 # pycache
 __pycache__/
 *.py[cod]
+
+
+# qdrant vector database 
+qdrant_storage/

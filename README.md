@@ -34,7 +34,8 @@ External tools: [uv](https://docs.astral.sh/uv/), Docker (to run Qdrant), Node.j
 uv sync
 echo "OPENAI_API_KEY=sk-..." > .env
 
-# Qdrant vector DB on :6333
+# Qdrant vector DB on :6333 (first time; afterwards: docker start qdrantRagDb)
+mkdir -p qdrant_storage
 docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
 
 # each in its own terminal
@@ -44,7 +45,68 @@ uv run streamlit run streamlit_app.py                                           
 ```
 
 ## Running the dev servers (current state)
-At this stage only the FastAPI app and the Inngest dev server are needed. Run each in its own terminal from the project root.
+At this stage you need the Qdrant container, the FastAPI app and the Inngest dev server. Run each command from the project root.
+
+**Qdrant vector database (port 6333, Docker)**
+
+We don't build our own image: we use the official `qdrant/qdrant` image from Docker Hub and create one container from it, named `qdrantRagDb`. Full explanation in [docs/technologies/docker.md](docs/technologies/docker.md).
+
+*0. Prerequisites (once)*
+```bash
+# Docker Desktop must be open and the engine running
+docker --version     # if "command not found": open a new terminal, or run: source ~/.zprofile
+docker info          # if "Cannot connect to the Docker daemon": Docker Desktop is not running
+```
+
+*1. Download the image (once)*
+```bash
+docker pull qdrant/qdrant          # download the latest official Qdrant image
+docker images qdrant/qdrant        # check it is there
+```
+Optional: `docker run` also downloads the image automatically if it's missing.
+
+*2. Create and start the container (once)*
+```bash
+mkdir -p qdrant_storage            # folder in the project root where Qdrant saves its data
+docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
+```
+- `-d` runs the container in the background; `--name qdrantRagDb` is its name in Docker Desktop.
+- `-p 6333:6333` exposes Qdrant's HTTP port, so the code reaches it at `http://localhost:6333`.
+- `-v "./qdrant_storage:/qdrant/storage"` saves the database in the project's `qdrant_storage/` folder, so data survives container restarts and deletions.
+- `qdrant/qdrant` is the image the container is created from.
+
+*3. Check that it runs*
+```bash
+docker ps                          # qdrantRagDb  Up ...  0.0.0.0:6333->6333/tcp
+curl http://localhost:6333         # JSON with "title":"qdrant - vector search engine"
+```
+Qdrant dashboard: http://localhost:6333/dashboard
+
+*4. Everyday use (after the container exists)*
+```bash
+docker start qdrantRagDb           # start it (e.g. after a reboot)
+docker stop qdrantRagDb            # stop it
+docker restart qdrantRagDb         # stop + start
+docker logs -f qdrantRagDb         # follow its logs (Ctrl+C to exit)
+docker ps -a                       # list all containers, including stopped ones
+```
+Don't run `docker run` again: it fails with `Conflict. The container name "/qdrantRagDb" is already in use`. Use `docker start` instead.
+
+*5. Recreate the container (wrong ports/volume, or to update Qdrant)*
+```bash
+docker rm -f qdrantRagDb           # delete the container (data in ./qdrant_storage is kept)
+docker pull qdrant/qdrant          # optional: get the newest image
+docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
+```
+
+*6. Clean up*
+```bash
+docker inspect qdrantRagDb --format '{{json .Mounts}}'   # see which folder/volume the container uses
+docker volume ls                   # list Docker-managed volumes
+docker volume rm qdrant_storage    # delete a named volume created by mistake (not the project folder)
+docker rmi qdrant/qdrant           # delete the image (remove the container first)
+rm -rf qdrant_storage/*            # wipe all Qdrant data (irreversible)
+```
 
 **Terminal 1: FastAPI app (port 8000)**
 ```bash
@@ -66,7 +128,9 @@ npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
 
 ## Documentation
 - [docs/architecture.md](docs/architecture.md): architecture, data flows, installed packages and known issues
-- [docs/inngest.md](docs/inngest.md): what Inngest is, how `main.py` uses it, how to run and test it, troubleshooting
+- [docs/technologies/inngest.md](docs/technologies/inngest.md): what Inngest is, how `main.py` uses it, how to run and test it, troubleshooting
+- [docs/technologies/docker.md](docs/technologies/docker.md): what Docker is, how to create the Qdrant container from Docker Desktop or the terminal
+- [docs/technologies/qdrant.md](docs/technologies/qdrant.md): what Qdrant is, the `QdrantStorage` class, how to test it
 - [docs/transcription.md](docs/transcription.md): transcript of the reference video
 
 ## Consulted Sources
