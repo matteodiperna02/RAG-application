@@ -1,0 +1,27 @@
+[project]
+name = "rag-application"
+version = "0.1.0"
+description = "PDF RAG application with FastAPI, Inngest, LlamaIndex, OpenAI, Qdrant and Streamlit"
+readme = "README.md"
+authors = [
+    { name = "matteodiperna02", email = "dipernamatteo.personale02@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.2",
+    "inngest>=0.5.20",
+    "llama-index-core>=0.14.26",
+    "llama-index-readers-file>=0.8.0",
+    "openai>=3.65.0",
+    "python-dotenv>=1.2.4",
+    "qdrant-client>=1.20.0",
+    "streamlit>=1.68.0",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+rag-application = "rag_application:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
