@@ -3,9 +3,6 @@ A standard RAG (Retrieval-Augmented Generation) application, built to understand
 
 You upload PDFs, then ask questions about them. Answers come from an OpenAI model that may only use passages retrieved from your documents, and each answer lists its sources.
 
-> **Status:** project scaffolded and dependencies installed. Application code is not written yet.
-> Runs on **Python 3.12** (3.9 was dropped: key packages don't work on it, see [docs/architecture.md § 5](docs/architecture.md#5-notes-and-known-differences-from-the-video)).
-
 ## How it works
 1. **Ingest:** PDF → text (LlamaIndex `PDFReader`) → chunks of 1000 characters with 200 overlap (`SentenceSplitter`) → OpenAI embeddings (`text-embedding-3-large`, 3072 dims) → stored in Qdrant.
 2. **Query:** question → embedding → top-k most similar chunks from Qdrant → `gpt-4o-mini` answers using only that context → answer + sources.
