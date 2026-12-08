@@ -4,7 +4,9 @@ A Retrieval-Augmented Generation (RAG) application for PDFs, built to learn how 
 
 You upload PDFs and ask questions about them in a chat. An OpenAI model answers **using only passages retrieved from your documents**. Each answer lists its sources, and you can open each source PDF to see the sentences the model quoted, highlighted on the page.
 
-> **Status:** working local prototype (version `0.1.0`). It runs on a single machine in development mode. See [docs/known-issues.md](docs/known-issues.md) for current limitations.
+| Version | Status | Next version |
+|---|---|---|
+| **`0.1.0`** (2026-12-08) | Working local prototype: single machine, development mode | **`0.2.0`**: stable base for building more complete RAG projects ([roadmap](#12-version-and-roadmap)) |
 
 ---
 
@@ -21,8 +23,9 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 9. [Verifying each component](#9-verifying-each-component)
 10. [Stopping and cleaning up](#10-stopping-and-cleaning-up)
 11. [Demo](#11-demo)
-12. [Documentation](#12-documentation)
-13. [Sources](#13-sources)
+12. [Version and roadmap](#12-version-and-roadmap)
+13. [Documentation](#13-documentation)
+14. [Sources](#14-sources)
 
 ---
 
@@ -153,10 +156,10 @@ This creates `.venv/` and installs the dependencies plus the `rag_application` p
 ### Step 3: Configure the OpenAI key
 
 ```bash
-echo "OPENAI_API_KEY=sk-..." > .env
+cp .env.example .env
 ```
 
-`.env` is git-ignored. Both the embeddings and the LLM call read the key from it. Optional overrides (Qdrant URL, collection, Inngest URL, uploads folder) go in the same file; all settings are listed in [docs/configuration.md](docs/configuration.md).
+Open `.env` and paste your key after `OPENAI_API_KEY=`. `.env` is git-ignored; `.env.example` is the committed template. Both the embeddings and the LLM call read the key from it. Optional overrides (Qdrant URL, collection, Inngest URL, uploads folder) go in the same file; all settings are listed in [docs/configuration.md](docs/configuration.md).
 
 ### Step 4: Create the Qdrant container
 
@@ -311,7 +314,25 @@ Full walkthrough with all screenshots, from the empty start page to the Inngest 
 
 ---
 
-## 12. Documentation
+## 12. Version and roadmap
+
+The project follows [Semantic Versioning](https://semver.org/); every change is listed in the [CHANGELOG](CHANGELOG.md).
+
+**Current version: `0.1.0`.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. It is a working prototype: good for learning and demos, not yet a base to build on.
+
+**Next version: `0.2.0`, a stable base.** These three issues must be solved before using this repository as the starting point for more complete RAG projects. They come first because every later feature depends on them.
+
+| # | Issue | Why it blocks reuse | Done when |
+|---|---|---|---|
+| 1 | **No automated tests** ([KI-10](docs/known-issues.md#1-known-issues)) | Every change to chunking, retrieval, the prompt or the evidence matching can silently break the pipeline; today the only check is the manual test plan. | `uv run pytest` runs unit tests that need no network (evidence matching, answer parsing, chunking) and integration tests on a temporary Qdrant collection, plus a smoke test of `/api/inngest`. |
+| 2 | **Large PDFs can fail at ingestion** ([KI-2](docs/known-issues.md#1-known-issues)) | All chunks of a PDF go to OpenAI in a single embeddings request, so real-world documents (manuals, reports, contracts) can exceed the request limits. | Embeddings are sent in batches, and a PDF of several hundred pages ingests successfully. |
+| 3 | **Unreliable document identity on re-ingestion** ([KI-1, KI-4](docs/known-issues.md#1-known-issues)) | Re-uploading a shorter version of a file leaves its old extra chunks in Qdrant, and two different files with the same name overwrite each other, so answers can cite outdated or wrong content. | A document's existing points are deleted before its new ones are stored, and each document gets a unique ID (for example a content hash) instead of its file name. |
+
+Later versions build on this base: flow control, document management in the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap).
+
+---
+
+## 13. Documentation
 
 Start from the documentation index: **[docs/README.md](docs/README.md)**.
 
@@ -330,6 +351,6 @@ Start from the documentation index: **[docs/README.md](docs/README.md)**.
 
 ---
 
-## 13. Sources
+## 14. Sources
 
 - Video: ["How to Build a Production-Ready RAG AI Agent in Python"](https://www.youtube.com/watch?v=AUQJ9eeP-Ls), Tech With Tim. Transcript: [docs/reference/transcription.md](docs/reference/transcription.md).

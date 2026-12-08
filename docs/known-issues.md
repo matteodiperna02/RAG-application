@@ -24,15 +24,25 @@ Status as of version 0.1.0 (2026-12-08).
 
 ## 2. Roadmap
 
+### 2.1 Version 0.2.0: stable base
+
+Goal: a reliable starting point for building more complete RAG projects on top of this repository. All three items are required for the release.
+
+| # | Item | Solves | Done when |
+|---|---|---|---|
+| 1 | **Automated tests** with pytest: unit tests for `ui/evidence.py`, the answer post-processing in `backend/main.py` and `load_and_chunk_pdf`; integration tests for `QdrantStorage` on a temporary collection; a smoke test of `/api/inngest`. | KI-10 | `uv run pytest` passes; unit tests need no network. |
+| 2 | **Batched embeddings** in `embed_texts`. | KI-2 | A PDF of several hundred pages ingests successfully. |
+| 3 | **Reliable document identity:** delete a document's points before upserting; use a unique `source_id` (for example a content hash) with the file name kept as a display name. | KI-1, KI-4 | Re-ingesting a shorter version leaves no stale chunks; two files with the same name coexist. |
+
+### 2.2 Later versions
+
 Ordered by priority.
 
-1. **Robust ingestion:** batch embeddings (KI-2); delete a source's points before upserting (KI-1); use a content hash or a unique upload path as `source_id` (KI-4).
-2. **Flow control:** throttle and rate limit on `rag/ingest_pdf`, concurrency on `rag/query_pdf_ai` (KI-8).
-3. **Tests:** pytest unit tests for `evidence.py`, the answer post-processing and `QdrantStorage` (against a temporary collection); a smoke test of `/api/inngest` (KI-10).
-4. **Document management:** list and delete stored documents from the UI (KI-7).
-5. **Conversation:** pass recent messages to the query function (KI-6).
-6. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
-7. **OCR** for scanned PDFs (KI-3).
+1. **Flow control:** throttle and rate limit on `rag/ingest_pdf`, concurrency on `rag/query_pdf_ai` (KI-8).
+2. **Document management:** list and delete stored documents from the UI (KI-7).
+3. **Conversation:** pass recent messages to the query function (KI-6).
+4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
+5. **OCR** for scanned PDFs (KI-3).
 
 ---
 

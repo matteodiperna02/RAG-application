@@ -18,6 +18,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 - Demo walkthrough with screenshots ([docs/demo.md](docs/demo.md)), shown in the README.
+- README: current version and the roadmap to `0.2.0` (tests, batched embeddings, reliable document identity).
+- `.env.example` template; the setup step now copies it to `.env`.
 
 ## [0.1.0] - 2026-12-08
 
