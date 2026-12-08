@@ -21,6 +21,10 @@ EMBED_DIM = 3072  # must match EMBED_MODEL and the Qdrant collection
 LLM_MODEL = "gpt-4o-mini"
 LLM_MAX_TOKENS = 1024
 LLM_TEMPERATURE = 0.2
+# Chunks per embeddings request and per Qdrant upsert. OpenAI accepts at most 2048 inputs and
+# 300k tokens per request; 100 chunks of <=1000 tokens stay well below both, and 100 vectors
+# of 3072 floats stay well below Qdrant's 32 MB request limit.
+EMBED_BATCH_SIZE = 100
 
 # --- Chunking -------------------------------------------------------------------
 CHUNK_SIZE = 1000  # tokens per chunk

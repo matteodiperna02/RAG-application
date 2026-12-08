@@ -13,6 +13,7 @@ Documentation for **RAG-application** `0.1.0`, a local PDF question-answering sy
 | [development.md](development.md) | Guide | work on the code: workflow, conventions, manual test plan, how to extend |
 | [troubleshooting.md](troubleshooting.md) | Guide | fix a problem: symptoms, causes and fixes by component |
 | [known-issues.md](known-issues.md) | Status | know what doesn't work yet and what's planned |
+| [future-features.md](future-features.md) | Ideas | see ideas for later implementations, and add new ones |
 | [adr/](adr/README.md) | Decisions | know why the main design choices were made |
 | [technologies/inngest.md](technologies/inngest.md) | Explainer | learn Inngest and how the backend uses it |
 | [technologies/qdrant.md](technologies/qdrant.md) | Explainer | learn Qdrant and the `QdrantStorage` class |

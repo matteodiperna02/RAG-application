@@ -33,7 +33,7 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 
 | Feature | Details |
 |---|---|
-| **PDF ingestion** | Upload one or more PDFs from the browser. Each one is split into chunks, embedded and stored in a vector database, with the page number of every chunk. |
+| **PDF ingestion** | Upload one or more PDFs (up to 50 MB each, hundreds of pages) from the browser. Each one is split into chunks, embedded and stored in a vector database in batches of 100, with the page number of every chunk. |
 | **Grounded answers** | Questions are answered by `gpt-4o-mini` using only the top-k most similar passages (k is adjustable from 1 to 20). If the passages don't contain the answer, the model says so. |
 | **Sources and evidence** | Each answer lists the source files and pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. |
 | **Idempotent re-ingestion** | Re-uploading the same file overwrites its chunks instead of duplicating them. |
@@ -276,7 +276,7 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 | `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
 | `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 2` and `"mode": "dev"` |
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
-| Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk` and `embed-and-upsert`; output `{"ingested": N}` |
+| Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk` and `embed-and-upsert-1` (one per 100 chunks); output `{"ingested": N}` |
 | Qdrant dashboard → **Collections** | `docs`, vector size 3072, distance Cosine, N points more than before |
 | Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search` and `llm-answer` |
 
@@ -320,15 +320,15 @@ The project follows [Semantic Versioning](https://semver.org/); every change is 
 
 **Current version: `0.1.0`.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. It is a working prototype: good for learning and demos, not yet a base to build on.
 
-**Next version: `0.2.0`, a stable base.** These three issues must be solved before using this repository as the starting point for more complete RAG projects. They come first because every later feature depends on them.
+**Next version: `0.2.0`, a stable base.** These three issues (one done, two open) must be solved before using this repository as the starting point for more complete RAG projects. They come first because every later feature depends on them.
 
 | # | Issue | Why it blocks reuse | Done when |
 |---|---|---|---|
 | 1 | **No automated tests** ([KI-10](docs/known-issues.md#1-known-issues)) | Every change to chunking, retrieval, the prompt or the evidence matching can silently break the pipeline; today the only check is the manual test plan. | `uv run pytest` runs unit tests that need no network (evidence matching, answer parsing, chunking) and integration tests on a temporary Qdrant collection, plus a smoke test of `/api/inngest`. |
-| 2 | **Large PDFs can fail at ingestion** ([KI-2](docs/known-issues.md#1-known-issues)) | All chunks of a PDF go to OpenAI in a single embeddings request, so real-world documents (manuals, reports, contracts) can exceed the request limits. | Embeddings are sent in batches, and a PDF of several hundred pages ingests successfully. |
+| 2 | ✅ **Large PDFs can fail at ingestion** ([KI-2](docs/known-issues.md#3-resolved)) | All chunks of a PDF went to OpenAI in a single embeddings request, so real-world documents (manuals, reports, contracts) could exceed the request limits. | **Done:** chunks are embedded and stored in batches of 100, one Inngest step per batch ([ADR-0010](docs/adr/0010-batched-ingestion-steps.md)). |
 | 3 | **Unreliable document identity on re-ingestion** ([KI-1, KI-4](docs/known-issues.md#1-known-issues)) | Re-uploading a shorter version of a file leaves its old extra chunks in Qdrant, and two different files with the same name overwrite each other, so answers can cite outdated or wrong content. | A document's existing points are deleted before its new ones are stored, and each document gets a unique ID (for example a content hash) instead of its file name. |
 
-Later versions build on this base: flow control, document management in the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap).
+Later versions build on this base: flow control, document management in the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
 
 ---
 
@@ -345,6 +345,7 @@ Start from the documentation index: **[docs/README.md](docs/README.md)**.
 | [Development guide](docs/development.md) | Dev workflow, code layout, manual test plan, how to extend |
 | [Troubleshooting](docs/troubleshooting.md) | Symptoms, causes and fixes by component |
 | [Known issues and roadmap](docs/known-issues.md) | Current limitations and planned work |
+| [Future features](docs/future-features.md) | Ideas for later implementations, not yet planned |
 | [Architecture Decision Records](docs/adr/README.md) | Why each main design choice was made |
 | Technology guides | [Inngest](docs/technologies/inngest.md) · [Qdrant](docs/technologies/qdrant.md) · [Docker](docs/technologies/docker.md) · [Streamlit UI](docs/technologies/streamlit.md) |
 | [Changelog](CHANGELOG.md) | What changed in each milestone |

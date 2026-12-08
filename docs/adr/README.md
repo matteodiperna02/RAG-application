@@ -13,6 +13,7 @@ An ADR records one significant design decision: the context, the decision and it
 | [0007](0007-structured-answer-with-evidence.md) | Structured JSON answer with verbatim evidence | Accepted | 2026-12-08 |
 | [0008](0008-evidence-highlighting-in-the-ui.md) | Locate and highlight evidence in the UI with PyMuPDF | Accepted | 2026-12-08 |
 | [0009](0009-single-package-src-layout.md) | One `src/` package with `backend` and `ui` subpackages | Accepted | 2026-12-08 |
+| [0010](0010-batched-ingestion-steps.md) | Ingest in batches, one Inngest step per batch | Accepted | 2026-12-08 |
 
 ## Template
 

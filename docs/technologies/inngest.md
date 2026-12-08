@@ -87,17 +87,23 @@ inngest_client = inngest.Inngest(
 )
 async def rag_ingest_pdf(ctx: inngest.Context):
     ...
-    chunks_and_src = await ctx.step.run("load-and-chunk", lambda: _load(ctx), output_type=RAGChunkAndSrc)
-    inngested = await ctx.step.run("embed-and-upsert", lambda: _upsert(chunks_and_src), output_type=RAGUpsertResult)
-    return inngested.model_dump()
+    plan = await ctx.step.run("load-and-chunk", _load, output_type=RAGIngestPlan)
+
+    ingested = 0
+    for n, start in enumerate(range(0, plan.num_chunks, plan.batch_size), start=1):
+        batch = await ctx.step.run(
+            f"embed-and-upsert-{n}", _upsert_batch, plan, start, output_type=RAGUpsertResult
+        )
+        ingested += batch.ingested
+    return RAGUpsertResult(ingested=ingested).model_dump()
 ```
 
 | Step | What it does |
 |---|---|
-| `load-and-chunk` | Reads `pdf_path` and `source_id` from `ctx.event.data`, extracts the text page by page and splits it into chunks, keeping the page number of each one. |
-| `embed-and-upsert` | Embeds all chunks with OpenAI, builds one deterministic ID and one payload `{source, page, text}` per chunk, and upserts them into Qdrant. |
+| `load-and-chunk` | Reads `pdf_path` and `source_id` from `ctx.event.data`, hashes the file, extracts the text page by page and splits it into chunks, keeping the page number of each one. Returns a `RAGIngestPlan` with the counts only: the chunk texts of a large PDF would exceed Inngest's limit on step output size. |
+| `embed-and-upsert-N` | One step per batch of 100 chunks. Takes its chunks from the parse cached in the backend process (`load_and_chunk_pdf_cached`, keyed by file hash), embeds them in one OpenAI request, builds one deterministic ID and one payload `{source, page, text}` per chunk, and upserts them into Qdrant. |
 
-If `embed-and-upsert` fails (for example an OpenAI timeout), Inngest retries **only that step**: the saved output of `load-and-chunk` is reused, so the PDF isn't parsed again.
+If a batch fails (for example an OpenAI rate limit), Inngest retries **only that batch**: the saved outputs of `load-and-chunk` and of the batches already done are reused. Each step re-runs the function from the top and replays the saved outputs, so a step ID must be stable between runs: `embed-and-upsert-N` depends only on the plan. If uvicorn restarted in the meantime, the cache is empty and the next batch parses the PDF once more; if the file itself changed, its hash no longer matches and the batch fails with a `NonRetriableError`.
 
 ### 3.3 Function `RAG: Query PDF`
 
@@ -169,7 +175,7 @@ def _wait_for_output(event_id, timeout_s, poll_s=0.5):
       │────────────────────────────▶│  find functions for the event           │
       │                             │── POST: run step 1 ────────────────────▶│ load-and-chunk / embed-and-search
       │                             │◀─ step output (stored) ─────────────────│
-      │                             │── POST: run step 2 ────────────────────▶│ embed-and-upsert / (ai.infer request)
+      │                             │── POST: run step 2 ────────────────────▶│ embed-and-upsert-N / (ai.infer request)
       │                             │   [ai.infer: dev server calls OpenAI]    │
       │                             │◀─ function output ──────────────────────│
       │  GET /v1/events/{id}/runs   │                                          │
@@ -212,7 +218,7 @@ Then open http://localhost:8288.
 ### 6.2 Running the functions by hand
 
 1. Dashboard → **Functions** → `RAG: Ingest PDF` → **Invoke**, with data `{"pdf_path": "/absolute/path/to/file.pdf", "source_id": "file.pdf"}`.
-2. Dashboard → **Runs**: the run shows the steps `load-and-chunk` and `embed-and-upsert` and the output `{"ingested": N}`.
+2. Dashboard → **Runs**: the run shows the steps `load-and-chunk` and `embed-and-upsert-1` (one more per extra 100 chunks) and the output `{"ingested": N}`.
 3. Invoke `RAG: Query PDF` with `{"question": "...", "top_k": 5}`. The run shows `embed-and-search`, the AI step `llm-answer` (expand it to see the prompt and the model's JSON) and the final output.
 
 ### 6.3 Reading a run

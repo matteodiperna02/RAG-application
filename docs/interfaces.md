@@ -42,8 +42,8 @@ Indexes one PDF.
 
 | Step ID | Output type |
 |---|---|
-| `load-and-chunk` | `RAGChunkAndSrc` |
-| `embed-and-upsert` | `RAGUpsertResult` |
+| `load-and-chunk` | `RAGIngestPlan` |
+| `embed-and-upsert-1` … `embed-and-upsert-N` | `RAGUpsertResult`, one step per batch of `EMBED_BATCH_SIZE` (100) chunks |
 
 ### 2.3 Run output
 
@@ -53,7 +53,7 @@ Indexes one PDF.
 
 | Field | Type | Description |
 |---|---|---|
-| `ingested` | integer | Number of chunks written to Qdrant. `0` if the PDF has no extractable text. |
+| `ingested` | integer | Number of chunks written to Qdrant, summed over all batches. `0` if the PDF has no extractable text (no batch step runs). |
 
 ---
 
@@ -143,8 +143,8 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 
 | Model | Fields | Used as |
 |---|---|---|
-| `RAGChunkAndSrc` | `chunks: list[str]`, `pages: list[int] = []`, `source_id: str \| None` | Output of `load-and-chunk` |
-| `RAGUpsertResult` | `ingested: int` | Output of `embed-and-upsert` and of the ingest run |
+| `RAGIngestPlan` | `source_id: str`, `file_hash: str`, `num_chunks: int`, `num_pages: int`, `batch_size: int` | Output of `load-and-chunk` |
+| `RAGUpsertResult` | `ingested: int` | Output of each `embed-and-upsert-N` and of the ingest run |
 | `RAGCitation` | `source: str`, `page: int \| None`, `text: str`, `quotes: list[str] = []` | One retrieved passage |
 | `RAGSearchResult` | `contexts: list[str]`, `sources: list[str]`, `citations: list[RAGCitation]` | Output of `embed-and-search` |
 | `RAGQueryResult` | `answer: str`, `sources: list[str]`, `num_contexts: int`, `citations: list[RAGCitation]` | Output of the query run |

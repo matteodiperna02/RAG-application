@@ -42,7 +42,9 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | Runs stay **Queued** | The backend is down. | Start uvicorn; queued runs start automatically. |
 | Step `load-and-chunk` fails with `FileNotFoundError` | `pdf_path` doesn't exist on the backend machine (often a relative path sent by hand). | Send an absolute path. |
 | Step `llm-answer` fails with 401 | Invalid or missing key passed to the adapter. | Fix `OPENAI_API_KEY` and restart uvicorn. |
-| Step `embed-and-upsert` fails with a "maximum context length" or "too many inputs" error | Very large PDF: all chunks go in one embeddings request. | Split the PDF; batching is on the roadmap. |
+| A step `embed-and-upsert-N` fails with a 429 (rate limit) | Large PDF or many uploads at once exceed the OpenAI tokens-per-minute limit. | Nothing: Inngest retries only that batch, with backoff. If it keeps failing, lower `EMBED_BATCH_SIZE` or ingest fewer files at once. |
+| A step `embed-and-upsert-N` fails with `NonRetriableError: … changed during ingestion` | The PDF in `uploads/` was replaced (same name uploaded again) while it was being ingested. | Ingest it again once the upload has finished. |
+| The UI says *no result after 1800s* for a very large PDF | The run is still going: the UI stops waiting, the run doesn't. | Follow the run in the Inngest dashboard; the chunks are stored when it completes. |
 | `npx: command not found` | Node.js not installed. | Install Node.js LTS. |
 
 ---

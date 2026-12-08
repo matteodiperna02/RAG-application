@@ -53,8 +53,8 @@ def _wait_for_output(event_id: str, timeout_s: float, poll_s: float = 0.5) -> di
     raise TimeoutError(f"no result after {timeout_s:.0f}s (last status: {status or 'not started'})")
 
 
-def ingest_pdf(path: Path, source_id: str, timeout_s: float = 300) -> int:
-    """Index a PDF and return how many chunks were stored."""
+def ingest_pdf(path: Path, source_id: str, timeout_s: float = 1800) -> int:
+    """Index a PDF and return how many chunks were stored. Large PDFs can take several minutes."""
     event_id = _send("rag/ingest_pdf", {"pdf_path": str(path.resolve()), "source_id": source_id})
     return _wait_for_output(event_id, timeout_s).get("ingested", 0)
 

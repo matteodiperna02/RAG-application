@@ -9,7 +9,6 @@ Status as of version 0.1.0 (2026-12-08).
 | ID | Area | Issue | Impact | Workaround |
 |---|---|---|---|---|
 | KI-1 | Ingest | Re-ingesting a file that now has **fewer** chunks leaves the old extra chunks in Qdrant (IDs `source:i` for the higher `i` are not deleted). | Outdated passages can still be retrieved. | Delete the `docs` collection and re-ingest. |
-| KI-2 | Ingest | All chunks of a PDF are embedded in **one** OpenAI request. | Very large PDFs can exceed the request limits and fail at `embed-and-upsert`. | Split the PDF. |
 | KI-3 | Ingest | No OCR: pages without a text layer are skipped. | Scanned PDFs are ingested with 0 chunks. | Run OCR before uploading. |
 | KI-4 | Ingest | `source_id` is the file name, so two different files with the same name overwrite each other, both in `uploads/` and in Qdrant. | Silent replacement. | Use distinct file names. |
 | KI-5 | Architecture | The event carries a local file path, so the backend must share the UI's filesystem. | Can't run UI and backend on different machines. | — |
@@ -26,12 +25,12 @@ Status as of version 0.1.0 (2026-12-08).
 
 ### 2.1 Version 0.2.0: stable base
 
-Goal: a reliable starting point for building more complete RAG projects on top of this repository. All three items are required for the release.
+Goal: a reliable starting point for building more complete RAG projects on top of this repository. All three items are required for the release; item 2 is done.
 
 | # | Item | Solves | Done when |
 |---|---|---|---|
 | 1 | **Automated tests** with pytest: unit tests for `ui/evidence.py`, the answer post-processing in `backend/main.py` and `load_and_chunk_pdf`; integration tests for `QdrantStorage` on a temporary collection; a smoke test of `/api/inngest`. | KI-10 | `uv run pytest` passes; unit tests need no network. |
-| 2 | **Batched embeddings** in `embed_texts`. | KI-2 | A PDF of several hundred pages ingests successfully. |
+| 2 | ✅ **Batched embeddings** in `embed_texts`, one Inngest step per batch ([ADR-0010](adr/0010-batched-ingestion-steps.md)). | KI-2 | **Done:** a 600-page PDF ingests in 6 batches of 100 chunks. |
 | 3 | **Reliable document identity:** delete a document's points before upserting; use a unique `source_id` (for example a content hash) with the file name kept as a display name. | KI-1, KI-4 | Re-ingesting a shorter version leaves no stale chunks; two files with the same name coexist. |
 
 ### 2.2 Later versions
@@ -44,12 +43,15 @@ Ordered by priority.
 4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
 5. **OCR** for scanned PDFs (KI-3).
 
+Ideas that aren't planned for a version yet are in [future-features.md](future-features.md).
+
 ---
 
 ## 3. Resolved
 
 | Version | Issue | Resolution |
 |---|---|---|
+| Unreleased | **KI-2:** all chunks of a PDF were embedded in one OpenAI request and upserted in one Qdrant request, so large PDFs could fail at `embed-and-upsert`. | Batches of `EMBED_BATCH_SIZE` (100) chunks, one Inngest step `embed-and-upsert-N` per batch; `load-and-chunk` returns counts only ([ADR-0010](adr/0010-batched-ingestion-steps.md)). |
 | 0.1.0 | `rag-application` console script crashed (`'module' object is not callable`). | Removed: the app is started with uvicorn and Streamlit. |
 | 0.1.0 | `qdrant_client.search` removed in qdrant-client 1.20. | `query_points(...).points`. |
 | 0.1.0 | Docs claimed chunks of 1000 *characters*. | Corrected: `SentenceSplitter` counts tokens. |

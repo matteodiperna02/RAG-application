@@ -6,10 +6,10 @@ from inngest.experimental import ai
 import uuid
 import os
 import json
-from rag_application.config import DEFAULT_TOP_K, INNGEST_APP_ID, LLM_MAX_TOKENS, LLM_MODEL, LLM_TEMPERATURE
-from rag_application.backend.data_loader import load_and_chunk_pdf, embed_texts
+from rag_application.config import DEFAULT_TOP_K, EMBED_BATCH_SIZE, INNGEST_APP_ID, LLM_MAX_TOKENS, LLM_MODEL, LLM_TEMPERATURE
+from rag_application.backend.data_loader import embed_texts, file_sha256, load_and_chunk_pdf_cached
 from rag_application.backend.vector_db import QdrantStorage
-from rag_application.backend.custom_types import RAGQueryResult, RAGChunkAndSrc, RAGSearchResult, RAGUpsertResult
+from rag_application.backend.custom_types import RAGQueryResult, RAGIngestPlan, RAGSearchResult, RAGUpsertResult
 
 # Structured answer: the text plus the exact sentences it relies on, used by the UI to highlight evidence
 ANSWER_FORMAT = {
@@ -53,25 +53,42 @@ inngest_client = inngest.Inngest(
 )
 
 async def rag_ingest_pdf(ctx: inngest.Context):
-    def _load(ctx: inngest.Context) -> RAGChunkAndSrc: 
-        pdf_path = ctx.event.data["pdf_path"]
-        source_id = ctx.event.data.get("source_id", pdf_path)
-        chunks, pages = load_and_chunk_pdf(pdf_path)
-        return RAGChunkAndSrc(chunks=chunks, pages=pages, source_id=source_id)
+    pdf_path = ctx.event.data["pdf_path"]
+    source_id = ctx.event.data.get("source_id", pdf_path)
 
-    def _upsert(chunks_and_src: RAGChunkAndSrc) -> RAGUpsertResult:
-        chunks = chunks_and_src.chunks
-        pages = chunks_and_src.pages
-        source_id = chunks_and_src.source_id
-        vecs = embed_texts(chunks)
-        ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}")) for i in range(len(chunks))]
-        payloads = [{"source": source_id, "page": pages[i], "text": chunks[i]} for i in range(len(chunks))]
+    def _load() -> RAGIngestPlan:
+        # Returns only counts: the chunk texts of a large PDF would exceed Inngest's step output limit
+        file_hash = file_sha256(pdf_path)
+        chunks, pages = load_and_chunk_pdf_cached(pdf_path, file_hash)
+        return RAGIngestPlan(
+            source_id=source_id,
+            file_hash=file_hash,
+            num_chunks=len(chunks),
+            num_pages=len(set(pages)),
+            batch_size=EMBED_BATCH_SIZE,
+        )
+
+    def _upsert_batch(plan: RAGIngestPlan, start: int) -> RAGUpsertResult:
+        if file_sha256(pdf_path) != plan.file_hash:
+            raise inngest.NonRetriableError(f"{pdf_path} changed during ingestion; ingest it again")
+        chunks, pages = load_and_chunk_pdf_cached(pdf_path, plan.file_hash)  # parsed again only after a restart
+        end = min(start + plan.batch_size, plan.num_chunks)
+        vecs = embed_texts(list(chunks[start:end]))
+        ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{plan.source_id}:{i}")) for i in range(start, end)]
+        payloads = [{"source": plan.source_id, "page": pages[i], "text": chunks[i]} for i in range(start, end)]
         QdrantStorage().upsert(ids, vecs, payloads)
-        return RAGUpsertResult(ingested=len(chunks))
+        return RAGUpsertResult(ingested=end - start)
 
-    chunks_and_src = await ctx.step.run("load-and-chunk", lambda: _load(ctx), output_type=RAGChunkAndSrc)
-    inngested = await ctx.step.run("embed-and-upsert", lambda: _upsert(chunks_and_src), output_type=RAGUpsertResult)
-    return inngested.model_dump()
+    plan = await ctx.step.run("load-and-chunk", _load, output_type=RAGIngestPlan)
+
+    # One step per batch: a failed batch is retried alone, and finished batches are not redone
+    ingested = 0
+    for n, start in enumerate(range(0, plan.num_chunks, plan.batch_size), start=1):
+        batch = await ctx.step.run(
+            f"embed-and-upsert-{n}", _upsert_batch, plan, start, output_type=RAGUpsertResult
+        )
+        ingested += batch.ingested
+    return RAGUpsertResult(ingested=ingested).model_dump()
 
 @inngest_client.create_function(
     fn_id="RAG: Query PDF", 

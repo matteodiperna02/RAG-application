@@ -116,9 +116,9 @@ src/rag_application/
 |---|---|---|
 | `config.py` | Single source of settings; loads `.env`. | `python-dotenv` |
 | `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, the `ANSWER_FORMAT` JSON schema, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
-| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `embed_texts(texts)`: one OpenAI embeddings request. | `llama-index`, `openai` |
+| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, file_hash)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request. | `llama-index`, `openai` |
 | `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine), `upsert(ids, vectors, payloads)`, `search(vector, top_k) → {contexts, sources, citations}`. | `qdrant-client` |
-| `backend/custom_types.py` | `RAGChunkAndSrc`, `RAGUpsertResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
+| `backend/custom_types.py` | `RAGIngestPlan`, `RAGUpsertResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
 | `ui/app.py` | Backend health check, sidebar (upload, ingest, top-k, clear chat), chat history in `st.session_state`, sources list and evidence dialog. | `rag_client`, `evidence`, `streamlit` |
 | `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_id)`, `ask(question, top_k)`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
 | `ui/evidence.py` | `find_evidence(path, [(page, text)]) → Evidence`: fuzzy word-level matching of quotes against PyMuPDF words, highlight annotations, zoomed crops and full-page PNGs. No Streamlit code. | `pymupdf` |
@@ -136,18 +136,21 @@ User        UI (app.py)          rag_client       Inngest        backend: RAG: I
  │ choose PDFs, Ingest │              │               │                    │                             │        │
  │────────────────────▶│ save to uploads/<name>       │                    │                             │        │
  │                     │─ ingest_pdf ▶│── send event ▶│── invoke ─────────▶│ step load-and-chunk         │        │
- │                     │              │               │◀── RAGChunkAndSrc ─│  PDFReader → per page split │        │
- │                     │              │               │── invoke ─────────▶│ step embed-and-upsert       │        │
- │                     │              │               │                    │── embeddings(chunks) ──────▶│        │
- │                     │              │               │                    │── upsert(ids, vecs, payloads) ──────▶│
+ │                     │              │               │◀── RAGIngestPlan ──│  PDFReader → per page split │        │
+ │                     │              │               │── invoke ─────────▶│ step embed-and-upsert-1     │        │
+ │                     │              │               │                    │── embeddings(≤100 chunks) ─▶│        │
+ │                     │              │               │                    │── upsert(≤100 points) ──────────────▶│
+ │                     │              │               │   … one step per batch of 100 chunks …                 │        │
  │                     │              │◀─ poll runs ──│◀── {"ingested": n}─│                             │        │
  │◀── "name · n chunks"│◀──── n ──────│               │                    │                             │        │
 ```
 
 | Step | Input | Output | Notes |
 |---|---|---|---|
-| `load-and-chunk` | `pdf_path`, `source_id` (defaults to `pdf_path`) | `RAGChunkAndSrc(chunks, pages, source_id)` | Pages without text are skipped. |
-| `embed-and-upsert` | `RAGChunkAndSrc` | `RAGUpsertResult(ingested=n)` | Point ID = `uuid5(NAMESPACE_URL, f"{source_id}:{i}")`; payload `{source, page, text}`. |
+| `load-and-chunk` | `pdf_path`, `source_id` (defaults to `pdf_path`) | `RAGIngestPlan(source_id, file_hash, num_chunks, num_pages, batch_size)` | Pages without text are skipped. Returns counts only, not the chunk texts. |
+| `embed-and-upsert-N` (N = 1, 2, …) | `RAGIngestPlan`, index of the batch's first chunk | `RAGUpsertResult(ingested=n)` | Checks the file hash, takes chunks `[start, start + batch_size)` from the cached parse, embeds them in one request and upserts them. Point ID = `uuid5(NAMESPACE_URL, f"{source_id}:{i}")`; payload `{source, page, text}`. |
+
+The run output sums the batches. Large PDFs are handled in batches so that no request exceeds the OpenAI or Qdrant limits, and no step output exceeds Inngest's ([ADR-0010](adr/0010-batched-ingestion-steps.md)).
 
 The UI uses the **file name** as `source_id`, so the same name always maps to the same points ([ADR-0004](adr/0004-deterministic-point-ids.md)).
 

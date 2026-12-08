@@ -1,9 +1,12 @@
 import pydantic
 
-class RAGChunkAndSrc(pydantic.BaseModel):
-    chunks: list[str]
-    pages: list[int] = []  # 1-based page number of each chunk
-    source_id: str | None = None
+class RAGIngestPlan(pydantic.BaseModel):
+    """What `load-and-chunk` found: enough to plan the batches, without the chunk texts."""
+    source_id: str
+    file_hash: str  # sha256 of the PDF; each batch checks the file hasn't changed since
+    num_chunks: int
+    num_pages: int  # pages with extractable text
+    batch_size: int  # chunks per `embed-and-upsert-N` step, fixed for the whole run
 
 class RAGUpsertResult(pydantic.BaseModel):
     ingested: int

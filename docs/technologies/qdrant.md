@@ -366,7 +366,7 @@ See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specif
 
 ## 6. How the rest of the app uses it
 
-- **`rag/ingest_pdf`** calls `QdrantStorage().upsert(...)` in its `embed-and-upsert` step, after `data_loader.py` has chunked and embedded the PDF.
+- **`rag/ingest_pdf`** calls `QdrantStorage().upsert(...)` in each `embed-and-upsert-N` step (100 points per call), after `data_loader.py` has chunked and embedded the PDF.
 - **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k)` in its `embed-and-search` step; the citations go into the `gpt-4o-mini` prompt.
 - **Production:** deploy Qdrant (the same Docker image on a server, or Qdrant Cloud) and set `QDRANT_URL`. An API key isn't supported yet: it would be one more argument to `QdrantClient`.
 

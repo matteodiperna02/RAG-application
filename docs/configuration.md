@@ -38,6 +38,7 @@ The Inngest SDK reads its own variables too (for example `INNGEST_EVENT_KEY`, `I
 | `LLM_TEMPERATURE` | `0.2` | Low, so answers stay close to the passages. |
 | `CHUNK_SIZE` | `1000` | **Tokens** per chunk (`SentenceSplitter`), not characters. |
 | `CHUNK_OVERLAP` | `200` | Tokens shared by consecutive chunks. Takes effect for documents ingested afterwards. |
+| `EMBED_BATCH_SIZE` | `100` | Chunks per OpenAI embeddings request, per Qdrant upsert and per `embed-and-upsert-N` step. Limits: OpenAI 2048 inputs and 300k tokens per request; Qdrant 32 MB per request (about 100 vectors of 3072 floats take a few MB). Lower it if you hit rate limits. |
 | `DEFAULT_TOP_K` | `5` | Default passages per question, for the event and the UI slider. |
 
 ---
@@ -49,7 +50,7 @@ The Inngest SDK reads its own variables too (for example `INNGEST_EVENT_KEY`, `I
 | Qdrant client timeout | `backend/vector_db.py` | 30 s | |
 | System prompt and instructions | `backend/main.py` | — | "You answer questions using only the provided context." plus evidence rules. |
 | Answer JSON schema | `backend/main.py` (`ANSWER_FORMAT`) | — | See [interfaces.md § 3.4](interfaces.md#34-llm-response-schema-answer_format). |
-| Ingest / query timeout | `ui/rag_client.py` | 300 s / 120 s | How long the UI waits for a run. |
+| Ingest / query timeout | `ui/rag_client.py` | 1800 s / 120 s | How long the UI waits for a run. The run itself continues after the UI stops waiting. |
 | Poll interval | `ui/rag_client.py` | 0.5 s | |
 | Top-k slider range | `ui/app.py` | 1–20 | |
 | Evidence matching | `ui/evidence.py` | `MIN_RUN=4`, `MIN_COVERAGE=0.3` | Minimum run of consecutive matching words; minimum share of a quote's words found on a page. |
