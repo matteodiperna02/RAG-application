@@ -13,3 +13,5 @@ __pycache__/
 
 # qdrant vector database 
 qdrant_storage/
+# PDFs uploaded through the UI
+uploads/

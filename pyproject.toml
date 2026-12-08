@@ -13,9 +13,11 @@ dependencies = [
     "llama-index-core>=0.14.26",
     "llama-index-readers-file>=0.8.0",
     "openai>=3.65.0",
+    "pymupdf>=2.2",
     "python-dotenv>=1.2.4",
     "qdrant-client>=1.20.0",
-    "streamlit>=1.68.0",
+    "requests>=2.34.2",
+    "streamlit[pdf]>=1.68.0",
     "uvicorn>=0.56.0",
 ]
 

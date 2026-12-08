@@ -13,13 +13,17 @@ EMBED_DIM = 3072
 # split entire pdf in chunks
 splitter = SentenceSplitter(chunk_size=1000, chunk_overlap=200)
 
-def load_and_chunk_pdf(path: str): 
-    docs = PDFReader().load_data(file=Path(path))
-    texts = [d.text for d in docs if getattr(d, "text", None)]
-    chunks = []
-    for t in texts: 
-        chunks.extend(splitter.split_text(t))
-    return chunks
+def load_and_chunk_pdf(path: str) -> tuple[list[str], list[int]]:
+    """Split a PDF into chunks. Returns the chunks and the 1-based page number of each one."""
+    docs = PDFReader().load_data(file=Path(path))  # one Document per page
+    chunks, pages = [], []
+    for page_number, d in enumerate(docs, start=1):
+        if not getattr(d, "text", None):
+            continue
+        for chunk in splitter.split_text(d.text):
+            chunks.append(chunk)
+            pages.append(page_number)
+    return chunks, pages
 
 def embed_texts(texts: list[str]): 
     response = client.embeddings.create(

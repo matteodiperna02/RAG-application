@@ -22,7 +22,7 @@ Both workflows run as **Inngest functions**, which adds retries, step-level logg
 ```
 ┌──────────────────┐   send event    ┌──────────────────────┐   HTTP (/api/inngest)   ┌──────────────────────────┐
 │  Streamlit UI    │ ──────────────▶ │  Inngest Dev Server  │ ──────────────────────▶ │  FastAPI app (uvicorn)    │
-│ streamlit_app.py │ ◀────────────── │  localhost:8288      │ ◀────────────────────── │  main.py                  │
+│ frontend/app.py  │ ◀────────────── │  localhost:8288      │ ◀────────────────────── │  main.py                  │
 └──────────────────┘  poll run result└──────────────────────┘     step results        │  ├─ rag/ingest_pdf         │
                                                                                       │  └─ rag/query_pdf_ai       │
                                                                                       └──────┬──────────────┬─────┘
@@ -50,7 +50,7 @@ The front end never calls the API directly. It **sends events** to the Inngest s
 | `vector_db.py` | `QdrantStorage` class: creates the collection if missing (`size=3072`, `Distance.COSINE`), `upsert(ids, vectors, payloads)`, `search(query_vector, top_k=5)` → `{contexts, sources}`. |
 | `data_loader.py` | `load_and_chunk_pdf(path)` with `PDFReader` + `SentenceSplitter(chunk_size=1000, chunk_overlap=200)`; `embed_texts(texts)` with OpenAI `text-embedding-3-large` (3072 dims). |
 | `custom_types.py` (or inside `main.py`) | Pydantic models: `RAGChunkAndSrc`, `RAGUpsertResult`, `RAGSearchResult`, `RAGQueryResult`. |
-| `streamlit_app.py` | UI: upload a PDF → send `rag/ingest_pdf`; ask a question → send `rag/query_pdf_ai`, then poll for the run output. |
+| `frontend/app.py` | UI: upload a PDF → send `rag/ingest_pdf`; ask a question → send `rag/query_pdf_ai`, then poll for the run output. |
 | `qdrant_storage/` | Docker volume holding the Qdrant data (add it to `.gitignore`). |
 
 ### 3.1 Ingest flow — event `rag/ingest_pdf`
@@ -98,7 +98,7 @@ Direct dependencies from `pyproject.toml`. Versions are those installed in `.ven
 | **openai** | 3.65.0 | OpenAI SDK. `client.embeddings.create(model="text-embedding-3-large", input=[...])` for vectors, and the chat model (`gpt-4o-mini`) for the final answer. Reads `OPENAI_API_KEY` from the environment automatically. |
 | **qdrant-client** | 1.20.0 | Client for the Qdrant vector database. `QdrantClient(url="http://localhost:6333", timeout=30)`, `collection_exists`, `create_collection(VectorParams(size=3072, distance=Distance.COSINE))`, `upsert(PointStruct(...))`, similarity search with `query_points` (see section 5). |
 | **python-dotenv** | 1.2.4 | `load_dotenv()` loads `OPENAI_API_KEY` (and optional `INNGEST_API_BASE`) from `.env`. |
-| **streamlit** | 1.68.0 | Pure-Python web UI: PDF upload, question box, `top_k` selector, answer and sources display. Run with `uv run streamlit run streamlit_app.py`. |
+| **streamlit** | 1.68.0 | Pure-Python web UI: PDF upload, question box, `top_k` selector, answer and sources display. Run with `uv run streamlit run frontend/app.py`. |
 
 Notable transitive packages: **pydantic** 2.14.4 (typed step inputs/outputs, via FastAPI and Inngest), **pypdf** 6.21.4 (PDF parsing under `PDFReader`), **httpx** 0.29.0 (HTTP client used by the OpenAI SDK and for polling Inngest).
 
@@ -122,7 +122,7 @@ docker run -d --name qdrantRagDb -p 6333:6333 \
   -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant      # 2. vector DB
 uv run uvicorn rag_application.main:app --reload   # 3. API on :8000
 npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery   # 4. Inngest on :8288
-uv run streamlit run streamlit_app.py     # 5. UI
+uv run streamlit run frontend/app.py      # 5. UI
 ```
 
 Functions can also be invoked by hand from the Inngest dashboard (`Functions → Invoke`) without the UI.

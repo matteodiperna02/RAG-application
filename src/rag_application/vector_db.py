@@ -29,6 +29,7 @@ class QdrantStorage:
 
         contexts = []
         sources = set()
+        citations = []
 
         for r in results:
             payload = getattr(r, "payload", None) or {}
@@ -37,5 +38,6 @@ class QdrantStorage:
             if text:
                 contexts.append(text)
                 sources.add(source)
+                citations.append({"source": source, "page": payload.get("page"), "text": text})
 
-        return {"contexts": contexts, "sources": list(sources)}
+        return {"contexts": contexts, "sources": list(sources), "citations": citations}
