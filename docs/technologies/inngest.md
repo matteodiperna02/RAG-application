@@ -56,7 +56,7 @@ With Inngest each of these is a step. If step 3 fails, Inngest retries step 3 on
 
 ## 3. How the backend uses Inngest
 
-All the code is in [src/rag_application/backend/main.py](../../src/rag_application/backend/main.py).
+The functions are in [src/rag_application/backend/main.py](../../src/rag_application/backend/main.py); the prompt, `ANSWER_FORMAT` and the answer parsing they use are in [src/rag_application/backend/answer.py](../../src/rag_application/backend/answer.py). Both functions are tested without a dev server through the SDK's mocked runner (`tests/unit/test_functions.py`).
 
 ### 3.1 The client
 

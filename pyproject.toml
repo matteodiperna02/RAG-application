@@ -24,3 +24,35 @@ dependencies = [
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-socket>=0.8.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-ra --strict-markers --disable-socket --allow-unix-socket"
+markers = [
+    "integration: needs a running Qdrant on QDRANT_TEST_URL (default http://localhost:6333); skipped if unreachable",
+    "openai: calls the real OpenAI API (costs money); deselected unless RUN_OPENAI_TESTS=1",
+]
+filterwarnings = [
+    "error::DeprecationWarning:rag_application.*",
+    # PyMuPDF's SWIG bindings, not our code
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+    # The inngest SDK's own deprecations (Pydantic class config, asyncio.get_event_loop)
+    "ignore::DeprecationWarning:inngest.*",
+]
+
+[tool.coverage.run]
+source = ["rag_application"]
+omit = ["*/rag_application/ui/app.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

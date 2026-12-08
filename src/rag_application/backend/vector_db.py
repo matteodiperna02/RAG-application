@@ -1,7 +1,18 @@
+import uuid
+
 from qdrant_client import QdrantClient
 from qdrant_client.models import VectorParams, Distance, PointStruct
 
 from rag_application.config import EMBED_DIM, QDRANT_COLLECTION, QDRANT_URL
+
+
+def point_id(source_id: str, chunk_index: int) -> str:
+    """Deterministic Qdrant point ID of chunk `chunk_index` of a document (ADR-0004).
+
+    Re-ingesting a document overwrites its points instead of duplicating them. Changing this
+    formula duplicates every document already stored: tests/unit/test_point_ids.py pins it.
+    """
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{chunk_index}"))
 
 
 class QdrantStorage:

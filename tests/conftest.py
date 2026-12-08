@@ -1,0 +1,163 @@
+"""Shared fixtures. Sets a safe environment BEFORE any rag_application module is imported.
+
+- Unit tests never reach the network: sockets are blocked by pytest-socket (see pyproject.toml).
+- Tests marked `integration` may connect to localhost only, and are skipped if Qdrant is down.
+- Tests marked `openai` are deselected unless RUN_OPENAI_TESTS=1.
+"""
+
+import os
+
+# Never use the developer's .env: load_dotenv() doesn't override variables that are already set.
+# The real key is kept aside only for the opt-in paid tests (tests/e2e).
+_REAL_OPENAI_KEY = os.environ.get("OPENAI_API_KEY") if os.environ.get("RUN_OPENAI_TESTS") == "1" else None
+os.environ["OPENAI_API_KEY"] = "sk-test-not-a-real-key"
+os.environ["QDRANT_COLLECTION"] = "test_should_not_be_used"
+os.environ.setdefault("QDRANT_TEST_URL", "http://localhost:6333")
+
+import socket  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+from urllib.parse import urlparse  # noqa: E402
+
+import pytest  # noqa: E402
+
+from pdf_factory import make_pdf, make_pdf_with_lines  # noqa: E402
+from rag_application.backend import data_loader  # noqa: E402
+
+LOCAL_HOSTS = ["127.0.0.1", "localhost", "::1"]
+TEST_COLLECTION_PREFIX = "test_"
+
+# --- Text of the generated PDFs -------------------------------------------------------------
+PAGE_1 = (
+    "Graph theory studies graphs made of vertices and edges. "
+    "A tree is a connected graph without cycles. "
+    "Every tree with n vertices has exactly n minus one edges."
+)
+PAGE_2 = (
+    "A path is a sequence of edges joining a sequence of distinct vertices. "
+    "The length of a path is the number of edges it contains."
+)
+PAGE_3 = (
+    "A proper colouring assigns colours to vertices so that adjacent vertices differ. "
+    "The chromatic number is the smallest number of colours needed."
+)
+
+
+# --- Markers --------------------------------------------------------------------------------
+def pytest_collection_modifyitems(config, items):
+    run_openai = os.environ.get("RUN_OPENAI_TESTS") == "1"
+    skip_openai = pytest.mark.skip(reason="calls the real OpenAI API; set RUN_OPENAI_TESTS=1 to run it")
+    for item in items:
+        if item.get_closest_marker("integration"):
+            # pytest-socket: allow connections, but only to this machine
+            item.add_marker(pytest.mark.allow_hosts(LOCAL_HOSTS))
+        if item.get_closest_marker("openai"):
+            if run_openai:
+                item.add_marker(pytest.mark.enable_socket)
+            else:
+                item.add_marker(skip_openai)
+
+
+# --- Isolation ------------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def clear_caches():
+    """Process-wide caches would leak state between tests."""
+    data_loader.load_and_chunk_pdf_cached.cache_clear()
+    data_loader.openai_client.cache_clear()
+    yield
+    data_loader.load_and_chunk_pdf_cached.cache_clear()
+    data_loader.openai_client.cache_clear()
+
+
+@pytest.fixture
+def real_openai_key(monkeypatch):
+    """The developer's key, for tests marked `openai` only."""
+    if not _REAL_OPENAI_KEY:
+        pytest.skip("RUN_OPENAI_TESTS=1 and a real OPENAI_API_KEY are needed")
+    monkeypatch.setenv("OPENAI_API_KEY", _REAL_OPENAI_KEY)
+    return _REAL_OPENAI_KEY
+
+
+@pytest.fixture
+def uploads_dir(tmp_path):
+    d = tmp_path / "uploads"
+    d.mkdir()
+    return d
+
+
+# --- Fake OpenAI ------------------------------------------------------------------------------
+class FakeEmbeddings:
+    """Stands in for `OpenAI().embeddings`: records each call, returns predictable vectors.
+
+    The vector of a text is [len(text), position in the request, 0, 0].
+    """
+
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def create(self, *, model, input):
+        self.calls.append({"model": model, "input": list(input)})
+        data = [SimpleNamespace(embedding=[float(len(t)), float(i), 0.0, 0.0]) for i, t in enumerate(input)]
+        return SimpleNamespace(data=data)
+
+
+@pytest.fixture
+def fake_openai(monkeypatch):
+    fake = SimpleNamespace(embeddings=FakeEmbeddings())
+    monkeypatch.setattr(data_loader, "openai_client", lambda: fake)
+    return fake
+
+
+# --- PDFs -----------------------------------------------------------------------------------
+@pytest.fixture
+def simple_pdf(tmp_path):
+    return make_pdf(tmp_path / "simple.pdf", [PAGE_1, PAGE_2, PAGE_3])
+
+
+@pytest.fixture
+def pdf_with_blank_page(tmp_path):
+    return make_pdf(tmp_path / "blank.pdf", [PAGE_1, None, PAGE_3])
+
+
+@pytest.fixture
+def empty_pdf(tmp_path):
+    return make_pdf(tmp_path / "empty.pdf", [None, None])
+
+
+@pytest.fixture
+def long_pdf(tmp_path):
+    sentences = [f"Sentence number {n} talks about vertex {n} and its {n % 7} neighbours." for n in range(1, 41)]
+    return make_pdf(tmp_path / "long.pdf", [" ".join(sentences)], fontsize=9)
+
+
+@pytest.fixture
+def hyphenated_pdf(tmp_path):
+    return make_pdf_with_lines(
+        tmp_path / "hyphen.pdf",
+        [
+            "Large documents become man-",
+            "ageable when they are split into chunks.",
+            "This is a well-known fact about retrieval.",
+        ],
+    )
+
+
+# --- Qdrant ---------------------------------------------------------------------------------
+@pytest.fixture(scope="session")
+def qdrant_url():
+    """URL of a running Qdrant, or skip. Removes test collections left behind by a crashed run."""
+    url = os.environ["QDRANT_TEST_URL"]
+    parsed = urlparse(url)
+    try:
+        with socket.create_connection((parsed.hostname, parsed.port or 6333), timeout=1):
+            pass
+    except OSError:
+        pytest.skip(f"Qdrant not reachable at {url}; start it with: docker start qdrantRagDb")
+
+    from qdrant_client import QdrantClient
+
+    client = QdrantClient(url=url, timeout=5)
+    for c in client.get_collections().collections:
+        if c.name.startswith(TEST_COLLECTION_PREFIX):
+            client.delete_collection(c.name)
+    client.close()
+    return url

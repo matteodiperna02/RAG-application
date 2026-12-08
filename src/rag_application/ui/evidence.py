@@ -15,9 +15,11 @@ import pymupdf
 
 MIN_RUN = 4  # shortest run of consecutive matching words that counts as evidence
 MIN_COVERAGE = 0.3  # share of a passage's words that must be found on a page to accept it
-ZOOM_SCALE = 2.5  # render scale of the zoomed-in crop
-PAGE_SCALE = 1.5  # render scale of the full page
+PAGE_SCALE = 1.5  # default render scale (1.0 = 72 dpi, the PDF's own size)
 MARGIN = 30  # points of context kept around the highlighted text
+FORMAT_VERSION = 2  # bump when Evidence / EvidencePage change shape, so cached results are recomputed
+
+Box = tuple[float, float, float, float]  # x0, y0, x1, y1 in PDF points
 
 _WORD = re.compile(r"\w+")
 
@@ -26,8 +28,7 @@ _WORD = re.compile(r"\w+")
 class EvidencePage:
     page_number: int  # 1-based
     snippets: list[str]  # quotes or passages located on this page
-    zoom_pngs: list[bytes]  # one zoomed-in crop per snippet, highlighted
-    page_png: bytes  # the full page with every snippet highlighted
+    boxes: list[list[Box]]  # per snippet, the boxes of its matched words
     coverage: float = 0.0  # average share of each snippet's words located on the page
 
 
@@ -94,17 +95,9 @@ def _bounds(rects: list[pymupdf.Rect], page: pymupdf.Page) -> pymupdf.Rect:
     return (area + (-MARGIN, -MARGIN, MARGIN, MARGIN)) & page.rect
 
 
-def _render(page: pymupdf.Page, groups: list[list[pymupdf.Rect]]) -> tuple[list[bytes], bytes]:
-    """Highlight every group of word rects; return one zoomed crop per group and the full page."""
-    page.add_highlight_annot([r for g in groups for r in g])
-    zoom = pymupdf.Matrix(ZOOM_SCALE, ZOOM_SCALE)
-    crops = [page.get_pixmap(matrix=zoom, clip=_bounds(g, page), annots=True).tobytes("png") for g in groups]
-    full = page.get_pixmap(matrix=pymupdf.Matrix(PAGE_SCALE, PAGE_SCALE), annots=True).tobytes("png")
-    return crops, full
-
-
 def find_evidence(path: Path, passages: list[tuple[int | None, str]]) -> Evidence:
-    """Locate (page, text) snippets in the PDF and render each page that holds any of them.
+    """Locate (page, text) snippets in the PDF and group them by page. Nothing is rendered here:
+    see `render_page` and `render_crop`.
 
     A snippet is a sentence the model quoted, or a whole retrieved passage.
 
@@ -139,14 +132,36 @@ def find_evidence(path: Path, passages: list[tuple[int | None, str]]) -> Evidenc
 
         for index in sorted(hits):
             found = hits[index]
-            crops, page_png = _render(doc[index], [rects for _, rects, _ in found])
             evidence.pages.append(
                 EvidencePage(
                     page_number=index + 1,
                     snippets=[t for t, _, _ in found],
-                    zoom_pngs=crops,
-                    page_png=page_png,
+                    boxes=[[tuple(r) for r in rects] for _, rects, _ in found],
                     coverage=sum(c for _, _, c in found) / len(found),
                 )
             )
     return evidence
+
+
+def page_count(path: Path) -> int:
+    with pymupdf.open(path) as doc:
+        return len(doc)
+
+
+def _render(path: Path, index: int, scale: float, highlights: list[Box], clip: list[Box] | None) -> bytes:
+    with pymupdf.open(path) as doc:
+        page = doc[index]
+        if highlights:
+            page.add_highlight_annot([pymupdf.Rect(b) for b in highlights])  # in memory only, never saved
+        area = _bounds([pymupdf.Rect(b) for b in clip], page) if clip else None
+        return page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=area, annots=True).tobytes("png")
+
+
+def render_page(path: Path, index: int, scale: float = PAGE_SCALE, highlights: list[Box] = ()) -> bytes:
+    """One page (0-based index) as PNG, with the given word boxes highlighted."""
+    return _render(path, index, scale, list(highlights), None)
+
+
+def render_crop(path: Path, index: int, boxes: list[Box], scale: float = PAGE_SCALE) -> bytes:
+    """The area around one snippet's word boxes (plus MARGIN), highlighted, as PNG."""
+    return _render(path, index, scale, list(boxes), list(boxes))

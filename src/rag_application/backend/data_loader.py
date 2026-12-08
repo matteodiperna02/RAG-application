@@ -7,8 +7,6 @@ from llama_index.readers.file import PDFReader
 from llama_index.core.node_parser import SentenceSplitter
 from rag_application.config import CHUNK_OVERLAP, CHUNK_SIZE, EMBED_BATCH_SIZE, EMBED_MODEL
 
-client = OpenAI()
-
 # split entire pdf in chunks (sizes are in tokens)
 splitter = SentenceSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
 
@@ -46,10 +44,16 @@ def load_and_chunk_pdf_cached(path: str, file_hash: str) -> tuple[tuple[str, ...
     return tuple(chunks), tuple(pages)
 
 
+@lru_cache(maxsize=1)
+def openai_client() -> OpenAI:
+    """Created on first use, so importing this module doesn't need OPENAI_API_KEY."""
+    return OpenAI()
+
+
 def embed_texts(texts: list[str], batch_size: int = EMBED_BATCH_SIZE) -> list[list[float]]:
     """Embed texts with OpenAI, at most `batch_size` per request, keeping the input order."""
     vectors = []
     for start in range(0, len(texts), batch_size):
-        response = client.embeddings.create(model=EMBED_MODEL, input=texts[start : start + batch_size])
+        response = openai_client().embeddings.create(model=EMBED_MODEL, input=texts[start : start + batch_size])
         vectors.extend(item.embedding for item in response.data)
     return vectors

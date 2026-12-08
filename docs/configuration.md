@@ -15,6 +15,8 @@ All settings live in [src/rag_application/config.py](../src/rag_application/conf
 | `QDRANT_COLLECTION` | no | `docs` | backend | Collection holding the chunks. |
 | `INNGEST_DEV_URL` | no | `http://127.0.0.1:8288` | UI | Inngest dev server, for the health check and for polling run results. |
 | `RAG_UPLOADS_DIR` | no | `uploads` | UI | Folder where uploaded PDFs are saved. Relative paths are resolved from the folder Streamlit is started in. |
+| `QDRANT_TEST_URL` | no | `http://localhost:6333` | tests | Qdrant used by the integration tests (on temporary `test_*` collections). |
+| `RUN_OPENAI_TESTS` | no | unset | tests | `1` runs the paid tests marked `openai`, with the real `OPENAI_API_KEY`. |
 
 Minimal `.env`:
 
@@ -48,13 +50,14 @@ The Inngest SDK reads its own variables too (for example `INNGEST_EVENT_KEY`, `I
 | Setting | Where | Value | Notes |
 |---|---|---|---|
 | Qdrant client timeout | `backend/vector_db.py` | 30 s | |
-| System prompt and instructions | `backend/main.py` | — | "You answer questions using only the provided context." plus evidence rules. |
-| Answer JSON schema | `backend/main.py` (`ANSWER_FORMAT`) | — | See [interfaces.md § 3.4](interfaces.md#34-llm-response-schema-answer_format). |
+| System prompt and instructions | `backend/answer.py` (`SYSTEM_PROMPT`, `build_user_prompt`) | — | "You answer questions using only the provided context." plus evidence rules. |
+| Answer JSON schema | `backend/answer.py` (`ANSWER_FORMAT`) | — | See [interfaces.md § 3.4](interfaces.md#34-llm-response-schema-answer_format). |
 | Ingest / query timeout | `ui/rag_client.py` | 1800 s / 120 s | How long the UI waits for a run. The run itself continues after the UI stops waiting. |
 | Poll interval | `ui/rag_client.py` | 0.5 s | |
 | Top-k slider range | `ui/app.py` | 1–20 | |
 | Evidence matching | `ui/evidence.py` | `MIN_RUN=4`, `MIN_COVERAGE=0.3` | Minimum run of consecutive matching words; minimum share of a quote's words found on a page. |
-| Evidence rendering | `ui/evidence.py` | `ZOOM_SCALE=2.5`, `PAGE_SCALE=1.5`, `MARGIN=30` | Crop and page render scales; points of context around a crop. |
+| Evidence rendering | `ui/evidence.py` | `PAGE_SCALE=1.5`, `MARGIN=30` | Default render scale; points of context around a crop. |
+| Preview drawer | `ui/app.py` | `PREVIEW_WIDTH=800`, zoom 100–275 % (step 25, default 125), `HIDPI=2`, `CHROME_EVIDENCE=340`, `CHROME_DOCUMENT=230` | Initial drawer width; zoom range; render density; height reserved around the image so the drawer fits the viewport. |
 | Upload size limit | `.streamlit/config.toml` | 50 MB per file | `[server] maxUploadSize` |
 | Usage statistics | `.streamlit/config.toml` | off | `[browser] gatherUsageStats = false` |
 

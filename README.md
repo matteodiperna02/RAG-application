@@ -38,6 +38,7 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 | **Sources and evidence** | Each answer lists the source files and pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. |
 | **Idempotent re-ingestion** | Re-uploading the same file overwrites its chunks instead of duplicating them. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
+| **Automated tests** | `uv run pytest` runs about 160 tests in about 2 seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
 
 ---
 
@@ -85,6 +86,8 @@ The UI never calls the API directly: it sends **events** (`rag/ingest_pdf`, `rag
 
 The chat model `gpt-4o-mini` is called through Inngest's `step.ai.infer` with the OpenAI adapter. Python 3.12 is pinned in `.python-version`.
 
+**Development tools** (dependency group `dev`, installed by `uv sync`): `pytest`, `pytest-socket` (blocks the network in unit tests), `pytest-cov` (coverage), `httpx` (FastAPI's `TestClient`).
+
 **External tools:** [uv](https://docs.astral.sh/uv/), [Docker Desktop](https://www.docker.com/products/docker-desktop/) (runs Qdrant), [Node.js](https://nodejs.org/) with `npx` (runs the Inngest dev server), and an [OpenAI API key](https://platform.openai.com/api-keys) with billing enabled.
 
 ---
@@ -97,13 +100,16 @@ RAG-application/
 │   ├── config.py                   #   Shared settings: models, chunking, Qdrant, Inngest, uploads
 │   ├── backend/                    #   Server side, run by uvicorn
 │   │   ├── main.py                 #     FastAPI app, Inngest client, the two Inngest functions
+│   │   ├── answer.py               #     Prompt, answer JSON schema, answer parsing
 │   │   ├── data_loader.py          #     PDF → chunks with page numbers; OpenAI embeddings
-│   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, search
+│   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, search; point IDs
 │   │   └── custom_types.py         #     Pydantic models passed between steps
 │   └── ui/                         #   Client side, run by Streamlit
-│       ├── app.py                  #     Sidebar, chat, source preview dialog
+│       ├── app.py                  #     Sidebar, chat, source preview panel
 │       ├── rag_client.py           #     Sends Inngest events and polls run results
-│       └── evidence.py             #     Finds and highlights quotes in a PDF (PyMuPDF)
+│       ├── evidence.py             #     Finds and highlights quotes in a PDF (PyMuPDF)
+│       └── sources.py              #     Maps a source to its PDF; chooses what to highlight
+├── tests/                          # pytest suite: unit/, integration/, smoke/, e2e/ (see docs/development.md § 4)
 ├── .streamlit/config.toml          # Streamlit settings (50 MB upload limit, no telemetry)
 ├── docs/                           # Project documentation (see docs/README.md)
 │   └── images/demo/                #   Demo screenshots
@@ -186,6 +192,7 @@ You create the container **only once**. Running `docker run` again fails with `C
 docker ps                           # qdrantRagDb  Up ...  0.0.0.0:6333->6333/tcp
 curl http://localhost:6333          # JSON with "title":"qdrant - vector search engine"
 uv run python -c "import rag_application.backend.main; print('backend imports OK')"
+uv run pytest                       # all tests pass (integration tests are skipped if Qdrant is down)
 ```
 
 ---
@@ -247,9 +254,11 @@ The browser opens at http://localhost:8501. If the page shows *"Can't reach the 
 2. **Set the retrieval depth (optional).** **Settings → Passages to retrieve** sets how many chunks are sent to the model (default 5). More passages give more context but are slower and cost more.
 3. **Ask a question** in the chat box at the bottom. The answer appears with a **Sources** line: file name and pages, files the model quoted first.
 4. **Check the evidence.** Click a source to open a preview:
-   - one tab per page holding evidence, with each quoted sentence highlighted and zoomed in (and the full page under **Show the full page**);
-   - a **Whole document** tab with the embedded PDF viewer;
-   - a **Download PDF** button.
+   the PDF opens in a panel on the right (drag its edge to resize it) and the chat behind it is blurred. There are two views:
+   - **Evidence**: one highlighted sentence at a time, with the quote underneath;
+   - **Whole document**: one page at a time, opening on the first page with evidence; those pages are highlighted and marked *evidence* in the page list.
+
+   The toolbar above the image has the **‹ ›** buttons and the list to move between evidences or pages, the **zoom** (100–275 % of the PDF's own size, in steps of 25, or type a value), a ⚠ button listing quotes that couldn't be located, if any, and the **download** icon. The panel always fits the window: when the zoomed image is larger, only the image area scrolls.
 
    If the model didn't quote that file, the retrieved passages are highlighted instead and the source is marked *"retrieved, not quoted"*.
 5. **Clear chat** in the sidebar starts a new conversation. Documents stay in Qdrant: they remain searchable after restarts, even though the sidebar only lists the files ingested in the current session.
@@ -273,6 +282,7 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 
 | Check | Expected result |
 |---|---|
+| `uv run pytest` | All tests pass, in about 2 seconds. With Qdrant stopped, the integration tests are *skipped* with the reason. Details: [docs/development.md § 4](docs/development.md#4-tests). |
 | `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
 | `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 2` and `"mode": "dev"` |
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
@@ -280,7 +290,7 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 | Qdrant dashboard → **Collections** | `docs`, vector size 3072, distance Cosine, N points more than before |
 | Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search` and `llm-answer` |
 
-A step-by-step manual test plan is in [docs/development.md § 5](docs/development.md#5-manual-test-plan). For errors, see [docs/troubleshooting.md](docs/troubleshooting.md).
+The automated tests don't cover the Streamlit UI: for that, a step-by-step manual test plan is in [docs/development.md § 5](docs/development.md#5-manual-test-plan). For errors, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ---
 
@@ -320,11 +330,11 @@ The project follows [Semantic Versioning](https://semver.org/); every change is 
 
 **Current version: `0.1.0`.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. It is a working prototype: good for learning and demos, not yet a base to build on.
 
-**Next version: `0.2.0`, a stable base.** These three issues (one done, two open) must be solved before using this repository as the starting point for more complete RAG projects. They come first because every later feature depends on them.
+**Next version: `0.2.0`, a stable base.** These three issues (two done, one open) must be solved before using this repository as the starting point for more complete RAG projects. They come first because every later feature depends on them.
 
 | # | Issue | Why it blocks reuse | Done when |
 |---|---|---|---|
-| 1 | **No automated tests** ([KI-10](docs/known-issues.md#1-known-issues)) | Every change to chunking, retrieval, the prompt or the evidence matching can silently break the pipeline; today the only check is the manual test plan. | `uv run pytest` runs unit tests that need no network (evidence matching, answer parsing, chunking) and integration tests on a temporary Qdrant collection, plus a smoke test of `/api/inngest`. |
+| 1 | ✅ **No automated tests** ([KI-10](docs/known-issues.md#3-resolved)) | Every change to chunking, retrieval, the prompt or the evidence matching could silently break the pipeline; the only check was the manual test plan. | **Done:** `uv run pytest` runs unit tests that need no network (evidence matching, answer parsing, chunking, and more), integration tests on a temporary Qdrant collection and a smoke test of `/api/inngest` ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)). |
 | 2 | ✅ **Large PDFs can fail at ingestion** ([KI-2](docs/known-issues.md#3-resolved)) | All chunks of a PDF went to OpenAI in a single embeddings request, so real-world documents (manuals, reports, contracts) could exceed the request limits. | **Done:** chunks are embedded and stored in batches of 100, one Inngest step per batch ([ADR-0010](docs/adr/0010-batched-ingestion-steps.md)). |
 | 3 | **Unreliable document identity on re-ingestion** ([KI-1, KI-4](docs/known-issues.md#1-known-issues)) | Re-uploading a shorter version of a file leaves its old extra chunks in Qdrant, and two different files with the same name overwrite each other, so answers can cite outdated or wrong content. | A document's existing points are deleted before its new ones are stored, and each document gets a unique ID (for example a content hash) instead of its file name. |
 
@@ -342,7 +352,7 @@ Start from the documentation index: **[docs/README.md](docs/README.md)**.
 | [Architecture](docs/architecture.md) | System context, components, runtime flows, data model, quality attributes |
 | [Interfaces](docs/interfaces.md) | Inngest events, run outputs, Qdrant payload, Pydantic models |
 | [Configuration](docs/configuration.md) | Environment variables and every tunable parameter |
-| [Development guide](docs/development.md) | Dev workflow, code layout, manual test plan, how to extend |
+| [Development guide](docs/development.md) | Dev workflow, code layout, automated tests, manual test plan, how to extend |
 | [Troubleshooting](docs/troubleshooting.md) | Symptoms, causes and fixes by component |
 | [Known issues and roadmap](docs/known-issues.md) | Current limitations and planned work |
 | [Future features](docs/future-features.md) | Ideas for later implementations, not yet planned |

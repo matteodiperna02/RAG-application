@@ -115,7 +115,7 @@ The chat model must reply with JSON that matches this strict schema (OpenAI stru
 }
 ```
 
-`passage` is 1-based and refers to the numbered passages in the prompt. Entries with an invalid passage number or an empty quote are dropped. If the reply isn't valid JSON, the raw text is used as `answer` and there is no evidence.
+`passage` is 1-based and refers to the numbered passages in the prompt. Entries with an invalid passage number (out of range, not an integer, or a boolean) or an empty quote are dropped. If the reply isn't the expected JSON object, the raw text is used as `answer` and there is no evidence. The schema, prompt and parsing are in [backend/answer.py](../src/rag_application/backend/answer.py).
 
 ---
 
@@ -125,7 +125,7 @@ The chat model must reply with JSON that matches this strict schema (OpenAI stru
 |---|---|
 | Name | `docs` (`config.QDRANT_COLLECTION`) |
 | Vector size / distance | 3072 / Cosine |
-| Point ID | `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}"))`, with `i` the chunk index in the document |
+| Point ID | `point_id(source_id, i)` in `backend/vector_db.py`: `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}"))`, with `i` the chunk index in the document |
 
 Payload:
 
@@ -158,7 +158,22 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 | Function | Returns | Timeout | Errors |
 |---|---|---|---|
 | `is_dev_server_up()` | `bool`: the Inngest dev server answers at `INNGEST_DEV_URL` | 2 s | — |
-| `ingest_pdf(path, source_id)` | number of chunks stored | 300 s | `RunFailed`, `TimeoutError`, `requests` errors |
+| `ingest_pdf(path, source_id)` | number of chunks stored | 1800 s | `RunFailed`, `TimeoutError`, `requests` errors |
 | `ask(question, top_k)` | the run output of § 3.3 as a dict | 120 s | `RunFailed`, `TimeoutError`, `requests` errors |
 
 Polling: `GET {INNGEST_DEV_URL}/v1/events/{event_id}/runs` every 0.5 s. A run counts as done with status `Completed`, `Succeeded`, `Success` or `Finished`, and as failed with `Failed` or `Cancelled`.
+
+---
+
+## 7. Tests that guard these contracts
+
+A change that breaks one of the contracts above makes one of these tests fail ([development.md § 4](development.md#4-tests)).
+
+| Contract | Test |
+|---|---|
+| Function IDs and trigger events (§ 1) | `tests/smoke/test_inngest_endpoint.py` |
+| Run outputs and Pydantic models (§ 2.3, § 3.3, § 5) | `tests/unit/test_models.py`, `tests/unit/test_functions.py` |
+| LLM response schema and prompt (§ 3.4) | `tests/unit/test_answer.py` (including an exact prompt snapshot) |
+| Point IDs (§ 4) | `tests/unit/test_point_ids.py` (pins a known ID) |
+| Qdrant payload and search output (§ 4) | `tests/integration/test_vector_db.py` |
+| UI client API (§ 6) | `tests/unit/test_rag_client.py` |

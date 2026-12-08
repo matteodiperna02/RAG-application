@@ -25,10 +25,10 @@ The system lets a user upload PDFs and ask questions about them in natural langu
 | ID | Requirement | Implemented in |
 |---|---|---|
 | F1 | Upload one or more PDFs from the browser and index them. | `ui/app.py` → `rag/ingest_pdf` |
-| F2 | Store, for each chunk, its text, source file and page number. | `backend/main.py` (`_upsert`) |
+| F2 | Store, for each chunk, its text, source file and page number. | `backend/main.py` (`_upsert_batch`) |
 | F3 | Re-ingesting the same file must not create duplicates. | Deterministic `uuid5` point IDs |
 | F4 | Answer a question using only the top-k retrieved passages, with k chosen by the user. | `rag/query_pdf_ai` |
-| F5 | Say so when the passages don't contain the answer. | Prompt in `backend/main.py` |
+| F5 | Say so when the passages don't contain the answer. | Prompt in `backend/answer.py` |
 | F6 | List the sources of each answer, with pages. | `RAGQueryResult.sources`, `citations` |
 | F7 | Show the exact sentences used as evidence, highlighted in the PDF. | Structured output + `ui/evidence.py` |
 
@@ -42,6 +42,7 @@ The system lets a user upload PDFs and ask questions about them in natural langu
 | **Idempotency** | Point IDs are derived from `source_id` and chunk index, so re-ingestion overwrites. |
 | **Modifiability** | Backend and UI are separate subpackages that share only `config.py` and the event contracts. Qdrant access is wrapped in one class. |
 | **Cost control** | Small chat model (`gpt-4o-mini`), bounded `max_tokens`, top-k chosen by the user. |
+| **Testability** | Pure logic (prompt and answer parsing, chunking, evidence matching, point IDs) lives in modules without Streamlit or Inngest code, covered by `uv run pytest` without network; `QdrantStorage` has integration tests on a temporary collection ([development.md § 4](development.md#4-tests), [ADR-0011](adr/0011-testing-strategy.md)). |
 
 ---
 
@@ -102,26 +103,30 @@ OpenAI is the only remote dependency. Everything else runs locally.
 src/rag_application/
 ├── config.py               shared settings
 ├── backend/
-│   ├── main.py             FastAPI app, Inngest client, functions, answer JSON schema
+│   ├── main.py             FastAPI app, Inngest client, the two functions
+│   ├── answer.py           prompt, answer JSON schema, answer parsing
 │   ├── data_loader.py      load_and_chunk_pdf(), embed_texts()
-│   ├── vector_db.py        QdrantStorage
+│   ├── vector_db.py        QdrantStorage, point_id()
 │   └── custom_types.py     Pydantic models exchanged between steps
 └── ui/
     ├── app.py              Streamlit page
     ├── rag_client.py       Inngest transport (send + poll)
-    └── evidence.py         locate and render quotes in a PDF
+    ├── evidence.py         locate and render quotes in a PDF
+    └── sources.py          map a source to a file; choose what to highlight
 ```
 
 | Module | Responsibility | Depends on |
 |---|---|---|
 | `config.py` | Single source of settings; loads `.env`. | `python-dotenv` |
-| `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, the `ANSWER_FORMAT` JSON schema, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
-| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, file_hash)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request. | `llama-index`, `openai` |
-| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine), `upsert(ids, vectors, payloads)`, `search(vector, top_k) → {contexts, sources, citations}`. | `qdrant-client` |
+| `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
+| `backend/answer.py` | `ANSWER_FORMAT` JSON schema, `SYSTEM_PROMPT`, `build_user_prompt(question, citations)`, `parse_answer(content) → (answer, evidence)`, `attach_quotes(citations, evidence)`. Pure functions. | `custom_types` |
+| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, file_hash)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
+| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine), `upsert(ids, vectors, payloads)`, `search(vector, top_k) → {contexts, sources, citations}`. `point_id(source_id, i)`: deterministic point ID. | `qdrant-client` |
 | `backend/custom_types.py` | `RAGIngestPlan`, `RAGUpsertResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
-| `ui/app.py` | Backend health check, sidebar (upload, ingest, top-k, clear chat), chat history in `st.session_state`, sources list and evidence dialog. | `rag_client`, `evidence`, `streamlit` |
+| `ui/app.py` | Backend health check, sidebar (upload, ingest, top-k, clear chat), chat history in `st.session_state`, sources list and evidence preview drawer. | `rag_client`, `evidence`, `sources`, `streamlit` |
+| `ui/sources.py` | `find_source_file(source)`: the PDF on disk for a stored source. `evidence_snippets(citations)`: the quotes to highlight, or the passages if the file wasn't quoted. No Streamlit code. | `config` |
 | `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_id)`, `ask(question, top_k)`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
-| `ui/evidence.py` | `find_evidence(path, [(page, text)]) → Evidence`: fuzzy word-level matching of quotes against PyMuPDF words, highlight annotations, zoomed crops and full-page PNGs. No Streamlit code. | `pymupdf` |
+| `ui/evidence.py` | `find_evidence(path, [(page, text)]) → Evidence`: fuzzy word-level matching of quotes against PyMuPDF words, returns the matched word boxes; `render_crop` / `render_page` draw them highlighted at any scale. No Streamlit code. | `pymupdf` |
 
 Dependency rule: `backend` and `ui` never import each other ([ADR-0009](adr/0009-single-package-src-layout.md)).
 
@@ -212,6 +217,7 @@ Full schemas: [interfaces.md](interfaces.md).
 | Concern | Current approach |
 |---|---|
 | **Configuration** | `config.py` with defaults and environment overrides; secrets in `.env` ([configuration.md](configuration.md)). |
+| **Testing** | pytest: unit tests without network (sockets blocked), integration tests on a temporary Qdrant collection, a smoke test of `/api/inngest`, Inngest functions run with the SDK's mocked runner. ([development.md § 4](development.md#4-tests)). |
 | **Error handling** | Exceptions inside a step make Inngest retry it. The UI shows failed or timed-out runs as errors with a link to the dashboard. Unparseable LLM output degrades to a plain answer. |
 | **Logging** | Inngest SDK logs go to the uvicorn logger; run-level history is in the Inngest dashboard. |
 | **Security** | Local only, dev mode, no authentication, no Inngest signing key. The OpenAI key stays in `.env`. Not ready to be exposed on a network. |
@@ -241,3 +247,4 @@ Recorded in [adr/](adr/README.md):
 | [0007](adr/0007-structured-answer-with-evidence.md) | Structured JSON answer with verbatim evidence |
 | [0008](adr/0008-evidence-highlighting-in-the-ui.md) | Locate and highlight evidence in the UI with PyMuPDF |
 | [0009](adr/0009-single-package-src-layout.md) | One `src/` package with `backend` and `ui` subpackages |
+| [0011](adr/0011-testing-strategy.md) | Automated tests: pytest, three levels, no network by default |

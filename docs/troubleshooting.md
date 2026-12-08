@@ -28,7 +28,7 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | `Error loading ASGI app. Could not import module "rag_application.main"` | Old command from before the refactor. | Use `rag_application.backend.main:app`. |
 | `ModuleNotFoundError: main` | Used `main:app`. | Use the full module path above. |
 | `curl :8000/api/inngest` can't connect | uvicorn isn't running or crashed at import. | Read the traceback in Terminal 1. |
-| `openai.OpenAIError: The api_key client option must be set` | `OPENAI_API_KEY` missing. | Add it to `.env` in the project root and restart uvicorn. |
+| `openai.OpenAIError: The api_key client option must be set` in a run's `embed-and-*` step | `OPENAI_API_KEY` missing. The OpenAI client is created at the first embedding, so uvicorn starts without the key and the error shows up in the Inngest run. | Add it to `.env` in the project root and restart uvicorn. |
 | `[Errno 48] Address already in use` | Another process uses port 8000. | Stop it (`lsof -i :8000`) or run uvicorn with `--port 8001` and change the Inngest `-u` URL. |
 
 ---
@@ -55,7 +55,7 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 |---|---|---|
 | `ResponseHandlingException` / connection refused on `localhost:6333` | The container isn't running. | `docker start qdrantRagDb`. |
 | `Wrong input: Vector dimension error: expected dim: 3072, got 1536` | The embedding model doesn't match the collection. | Use `text-embedding-3-large`, or a new collection ([development.md § 6.3](development.md#63-change-the-embedding-model)). |
-| `Unable to parse UUID` | A point ID that isn't an integer or UUID. | Use `str(uuid.uuid5(...))` as in `backend/main.py`. |
+| `Unable to parse UUID` | A point ID that isn't an integer or UUID. | Use `point_id(source_id, i)` from `backend/vector_db.py`. |
 | `AttributeError: 'QdrantClient' object has no attribute 'search'` | Code copied from the video. | Use `query_points(..., query=vector).points` ([qdrant.md § 3.7](technologies/qdrant.md#37-difference-from-the-video)). |
 | Answers say the documents don't contain the answer, for anything | Empty collection (wiped data or new `QDRANT_COLLECTION`). | Check the point count in the Qdrant dashboard; re-ingest. |
 | Old content still appears after re-ingesting a shorter version of a file | Leftover chunks beyond the new chunk count ([known-issues.md](known-issues.md)). | Delete the collection and re-ingest. |
@@ -73,3 +73,16 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | Data lost after recreating the container | It was created without the volume. | Recreate it with `-v "./qdrant_storage:/qdrant/storage"`. |
 
 More detail on each technology: [Inngest](technologies/inngest.md) · [Qdrant](technologies/qdrant.md) · [Docker](technologies/docker.md) · [Streamlit UI](technologies/streamlit.md).
+
+---
+
+## 6. Tests
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `SKIPPED … Qdrant not reachable at http://localhost:6333` | Qdrant isn't running; integration tests are skipped, not failed. | `docker start qdrantRagDb`, or point `QDRANT_TEST_URL` at another Qdrant. |
+| `SocketBlockedError: A test tried to use socket…` | A unit test reached the network. Sockets are blocked except for `integration` tests (localhost only). | Fake the call (`fake_openai`, `monkeypatch` on `requests.get`), or mark the test `integration` if it needs a local server. |
+| `SKIPPED … calls the real OpenAI API` | Paid tests run only on request. | `RUN_OPENAI_TESTS=1 uv run pytest -m openai`, with a real key in `.env`. |
+| `test_user_prompt_snapshot` fails | The prompt in `backend/answer.py` changed. | If the change is intended, update the expected string in the test. |
+| `test_point_id_known_value` fails | The point ID formula changed: documents already stored would be duplicated on re-ingestion. | Revert, or plan a migration (delete and re-ingest every document). |
+| Leftover `test_*` collections in the Qdrant dashboard | A test run was killed before its cleanup. | They are deleted at the start of the next run that reaches Qdrant; or delete them from the dashboard. |

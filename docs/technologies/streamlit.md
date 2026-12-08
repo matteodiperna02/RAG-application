@@ -13,8 +13,7 @@ Streamlit turns a Python script into a web app. You write `st.title(...)`, `st.f
 | **Rerun model** | The whole script runs top to bottom on every interaction (click, upload, message). |
 | **Session state** | `st.session_state` keeps values between reruns, per browser tab: chat history, ingested files. |
 | **Caching** | `@st.cache_data` stores the result of slow functions, here the PDF evidence rendering. |
-| **Dialogs** | `@st.dialog` opens a modal window, used for the source preview. |
-| **PDF viewer** | `st.pdf` (from the `streamlit[pdf]` extra) embeds a PDF in the page. |
+| **Dialogs** | `@st.dialog` opens a modal window; with `position="right"` it's a resizable side drawer, used for the source preview. |
 
 Run it from the project root:
 
@@ -30,7 +29,7 @@ Streamlit reads [.streamlit/config.toml](../../.streamlit/config.toml) from the 
 
 | File | Responsibility | Streamlit code? |
 |---|---|---|
-| [app.py](../../src/rag_application/ui/app.py) | Page layout, sidebar, chat, sources, preview dialog | yes |
+| [app.py](../../src/rag_application/ui/app.py) | Page layout, sidebar, chat, sources, preview drawer | yes |
 | [rag_client.py](../../src/rag_application/ui/rag_client.py) | Send Inngest events and wait for run results | no |
 | [evidence.py](../../src/rag_application/ui/evidence.py) | Find quotes in a PDF, highlight and render them | no |
 
@@ -57,16 +56,22 @@ Keeping transport and PDF logic out of `app.py` means they can be tested, or reu
 
 ### 3.3 Sources and preview
 
-`render_sources` groups the citations by file. Files the model quoted come first and show the quoted pages; files that were only retrieved are marked *"retrieved, not quoted"*. `find_source_file` maps the stored `source` to a file: an absolute path if it exists, otherwise `UPLOADS_DIR / <name>`.
+`render_sources` groups the citations by file. Files the model quoted come first and show the quoted pages; files that were only retrieved are marked *"retrieved, not quoted"*. `find_source_file` (in `ui/sources.py`) maps the stored `source` to a file: an absolute path if it exists, otherwise `UPLOADS_DIR / <name>`.
 
-Clicking a source opens `open_preview`, a large dialog with:
+Clicking a source opens `open_preview`: a dialog shown as a right-hand drawer (`st.dialog(position="right")`, initial width `PREVIEW_WIDTH`, resizable by the user) with:
 
-- one tab per page holding evidence: a zoomed, highlighted crop for each snippet (with the quote as a caption) and **Show the full page**;
-- a **Whole document** tab with `st.pdf`;
-- a warning listing snippets that couldn't be located;
-- **Download PDF**.
+- a `st.segmented_control` choosing between two views, shown only when evidence was located:
+  - **Evidence**: one located snippet at a time, as a highlighted crop (`evidence.render_crop`, cached by `crop_png`), with the quote underneath (clamped to 3 lines, full text on hover);
+  - **Whole document**: one page at a time (`evidence.render_page`, cached by `page_png`), with every located snippet of that page highlighted. It opens on the first page with evidence; those pages are marked *evidence* in the page list;
+- in both views a `toolbar`: previous / list / next and "N of M"; the zoom (`st.number_input` `pv_zoom`, `ZOOM_MIN`–`ZOOM_MAX` = 100–275 % in steps of 25, default 125, shared by both views); a popover listing snippets that couldn't be located (only if any); the download icon. The current item is kept in plain session state (`pv_evidence`, `pv_page`), not as a widget key, so switching views doesn't lose it. Both are reset each time a source is clicked.
 
-What gets highlighted (`evidence_snippets`): the model's quotes from that file, or, if it quoted nothing from it, the full retrieved passages.
+**Zoom.** 100 % is the PDF's own size (72 dpi). Images are rendered at `zoom / 100 × HIDPI` (2) and shown at half their pixel width, so they stay sharp on high-density screens. `show_png` puts the image in a `.pv-viewer` box whose `max-height` is `calc(100vh - CHROME_…)`: the drawer always fits the viewport and only the image box scrolls when the image is larger. `CHROME_EVIDENCE` and `CHROME_DOCUMENT` are the heights of everything else in the drawer; adjust them if the layout above or below the image changes.
+
+**Blur.** `PREVIEW_CSS`, injected with `st.html` at the start of the main area, sets `backdrop-filter: blur(6px)` on `.stDialog`, the full-screen overlay Streamlit draws behind any dialog. It relies on that class name, so check it after a Streamlit upgrade.
+
+Changes inside the drawer rerun only the drawer, because a dialog behaves like a fragment. The drawer is modal: the chat behind it is inactive until it's closed.
+
+What gets highlighted (`evidence_snippets`, in `ui/sources.py`): the model's quotes from that file, or, if it quoted nothing from it, the full retrieved passages. Both helpers have no Streamlit code, so they are unit tested (`tests/unit/test_sources.py`).
 
 The dialog is built only on click, so PDFs aren't rendered for every message on every rerun. `locate_evidence` is cached on the path, the file's modification time and the snippets, so re-uploading a file with the same name renders it again.
 
@@ -103,13 +108,13 @@ The quote the model returns comes from text extracted by `pypdf` at ingest time.
 3. **Alignment:** `difflib.SequenceMatcher` aligns the page's words with the quote's words. Only runs of at least `MIN_RUN = 4` consecutive matching words count, which filters out common words matched by chance.
 4. **Coverage:** the share of the quote's words matched. A page is accepted at `MIN_COVERAGE = 0.3` or more.
 5. **Page choice:** the stored page is tried first; if it's missing or coverage is too low, every page is tried and the best one wins.
-6. **Rendering:** highlight annotations are added to the matched boxes; each snippet's area plus a `MARGIN` of 30 points is rendered at 2.5× as a crop, and the full page at 1.5×.
+6. **Rendering** (separate, on demand): `render_crop` renders one snippet's area plus a `MARGIN` of 30 points, `render_page` a whole page, both at a given scale and with highlight annotations on the given word boxes. The annotations are added in memory only; the file is never saved.
 
 ### 5.2 Output
 
 ```python
 Evidence(
-    pages=[EvidencePage(page_number=12, snippets=[...], zoom_pngs=[...], page_png=b"...", coverage=0.94)],
+    pages=[EvidencePage(page_number=12, snippets=[...], boxes=[[(x0, y0, x1, y1), ...], ...], coverage=0.94)],
     not_found=["quote that couldn't be located"],
 )
 ```

@@ -7,7 +7,7 @@
 Users re-upload the same file, and Inngest may retry the upsert step. Random IDs would create duplicate chunks, which would then crowd the top-k results.
 
 ## Decision
-Point ID = `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{chunk_index}"))`. The UI uses the file name as `source_id`.
+Point ID = `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{chunk_index}"))`, computed by `point_id()` in `backend/vector_db.py`. The UI uses the file name as `source_id`. `tests/unit/test_point_ids.py` pins a known ID, so the formula can't change by accident.
 
 ## Consequences
 - Re-ingesting and retrying are idempotent: points are overwritten, not duplicated.

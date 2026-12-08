@@ -15,6 +15,7 @@ Documentation for **RAG-application** `0.1.0`, a local PDF question-answering sy
 | [known-issues.md](known-issues.md) | Status | know what doesn't work yet and what's planned |
 | [future-features.md](future-features.md) | Ideas | see ideas for later implementations, and add new ones |
 | [adr/](adr/README.md) | Decisions | know why the main design choices were made |
+| [plans/](plans/0.2.0-automated-tests.md) | Plans | see how a roadmap item was planned (automated tests, 0.2.0) |
 | [technologies/inngest.md](technologies/inngest.md) | Explainer | learn Inngest and how the backend uses it |
 | [technologies/qdrant.md](technologies/qdrant.md) | Explainer | learn Qdrant and the `QdrantStorage` class |
 | [technologies/docker.md](technologies/docker.md) | Explainer | learn Docker and run the Qdrant container |
@@ -25,7 +26,7 @@ Documentation for **RAG-application** `0.1.0`, a local PDF question-answering sy
 ## Suggested reading order
 
 1. New to the project: [README](../README.md) → [demo.md](demo.md) → [architecture.md](architecture.md) → the technology explainers.
-2. Changing code: [development.md](development.md) → [interfaces.md](interfaces.md) → [configuration.md](configuration.md).
+2. Changing code: [development.md](development.md) (workflow and tests: `uv run pytest`) → [interfaces.md](interfaces.md) → [configuration.md](configuration.md).
 3. Something is broken: [troubleshooting.md](troubleshooting.md) → [known-issues.md](known-issues.md).
 
 ## Conventions

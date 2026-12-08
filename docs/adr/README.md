@@ -14,6 +14,7 @@ An ADR records one significant design decision: the context, the decision and it
 | [0008](0008-evidence-highlighting-in-the-ui.md) | Locate and highlight evidence in the UI with PyMuPDF | Accepted | 2026-12-08 |
 | [0009](0009-single-package-src-layout.md) | One `src/` package with `backend` and `ui` subpackages | Accepted | 2026-12-08 |
 | [0010](0010-batched-ingestion-steps.md) | Ingest in batches, one Inngest step per batch | Accepted | 2026-12-08 |
+| [0011](0011-testing-strategy.md) | Automated tests: pytest, three levels, no network by default | Accepted | 2026-12-08 |
 
 ## Template
 

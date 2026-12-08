@@ -3,12 +3,15 @@
 Run from the project root:  uv run streamlit run src/rag_application/ui/app.py
 """
 
+import base64
+from html import escape
 from pathlib import Path
 
 import streamlit as st
 
 from rag_application.config import DEFAULT_TOP_K, UPLOADS_DIR
 from rag_application.ui import evidence, rag_client
+from rag_application.ui.sources import evidence_snippets, find_source_file
 
 st.set_page_config(page_title="Ask your PDFs", page_icon="📄", layout="centered")
 
@@ -40,72 +43,182 @@ def ingest(files) -> None:
     st.rerun()
 
 
-def find_source_file(source: str) -> Path | None:
-    """Map a source id from Qdrant to a PDF on disk: an absolute path, or a file in uploads/."""
-    path = Path(source)
-    if path.is_absolute() and path.is_file():
-        return path
-    path = UPLOADS_DIR / path.name
-    return path if path.is_file() else None
-
-
 @st.cache_data(show_spinner=False, max_entries=64)
-def locate_evidence(path: str, modified: float, snippets: tuple[tuple[int | None, str], ...]) -> evidence.Evidence:
-    # `modified` is part of the cache key, so a re-uploaded file with the same name is re-rendered
+def locate_evidence(
+    path: str, modified: float, snippets: tuple[tuple[int | None, str], ...], version: int = evidence.FORMAT_VERSION
+) -> evidence.Evidence:
+    # `modified` is part of the cache key, so a re-uploaded file with the same name is searched again;
+    # `version` too, so results cached by an older shape of Evidence are never returned after an upgrade
     return evidence.find_evidence(Path(path), list(snippets))
 
 
-def evidence_snippets(citations: list[dict]) -> tuple[tuple[tuple[int | None, str], ...], bool]:
-    """What to highlight for one file: the model's quotes if it quoted this file, else the retrieved passages."""
-    quoted = tuple((c.get("page"), q) for c in citations for q in c.get("quotes") or [])
-    if quoted:
-        return quoted, True
-    return tuple((c.get("page"), c["text"]) for c in citations), False
+@st.cache_data(show_spinner=False, max_entries=16)
+def count_pages(path: str, modified: float) -> int:
+    return evidence.page_count(Path(path))
 
 
-def open_preview(path: Path, citations: list[dict]) -> None:
-    # Opened only on click, so PDFs are not rendered for every message on every rerun.
-    @st.dialog(path.name, width="large", icon="📄")
-    def _preview() -> None:
-        snippets, quoted = evidence_snippets(citations)
-        ev = None
-        if snippets:
-            with st.spinner("Finding the evidence in the PDF…"):
-                ev = locate_evidence(str(path), path.stat().st_mtime, snippets)
-            if quoted:
-                st.caption("Highlighted: the sentences the model quoted to build its answer.")
-            else:
-                st.caption("The model didn't quote this file. Highlighted: the passages retrieved from it.")
+@st.cache_data(show_spinner=False, max_entries=64)
+def page_png(path: str, modified: float, index: int, scale: float, highlights: tuple) -> bytes:
+    return evidence.render_page(Path(path), index, scale, list(highlights))
 
-        pages = ev.pages if ev else []
-        tabs = st.tabs([f"Page {p.page_number}" for p in pages] + ["Whole document"])
-        for tab, page in zip(tabs, pages):
-            with tab:
-                for snippet, png in zip(page.snippets, page.zoom_pngs):
-                    st.image(png, width="stretch")
-                    if quoted:
-                        st.caption(f"“{snippet}”")
-                with st.expander("Show the full page"):
-                    st.image(page.page_png, width="stretch")
-        with tabs[-1]:
-            st.pdf(path, height=700)
 
-        if ev and ev.not_found:
-            st.warning(
-                f"{len(ev.not_found)} highlight(s) couldn't be located in the PDF, "
-                "for example because it's a scanned image without a text layer."
-            )
-            with st.expander("Show the text that wasn't located"):
-                for text in ev.not_found:
+@st.cache_data(show_spinner=False, max_entries=64)
+def crop_png(path: str, modified: float, index: int, boxes: tuple, scale: float) -> bytes:
+    return evidence.render_crop(Path(path), index, list(boxes), scale)
+
+
+PREVIEW_WIDTH = 800  # initial width in pixels of the preview drawer; the user can resize it
+EVIDENCE, DOCUMENT = "Evidence", "Whole document"
+ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, ZOOM_DEFAULT = 100, 275, 25, 125  # percent of the PDF's own size
+HIDPI = 2  # images are rendered at twice their on-screen size, so text stays sharp on dense screens
+# Height of what surrounds the image in the drawer (title, view switch, caption, toolbar, quote),
+# so that the drawer fits in the viewport without scrolling; the image area scrolls instead.
+CHROME_EVIDENCE, CHROME_DOCUMENT = 340, 230
+
+PREVIEW_CSS = """
+<style>
+.stDialog { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.pv-viewer { overflow: auto; border: 1px solid rgba(128, 128, 128, 0.25); border-radius: 0.5rem; }
+.pv-viewer img { display: block; max-width: none; margin: 0 auto; }
+.pv-quote {
+  margin-top: 0.25rem; font-size: 0.875rem; opacity: 0.75;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+</style>
+"""
+
+
+def show_png(png: bytes, chrome: int) -> None:
+    """The image at its rendered size (divided by HIDPI), in a box that scrolls when it's larger."""
+    width = int.from_bytes(png[16:20], "big") // HIDPI  # from the PNG header
+    st.markdown(
+        f'<div class="pv-viewer" style="max-height: calc(100vh - {chrome}px)">'
+        f'<img src="data:image/png;base64,{base64.b64encode(png).decode()}" width="{width}" alt=""></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def toolbar(labels: list[str], key: str, noun: str, path: Path, not_found: list[str]) -> tuple[int, int]:
+    """Previous / picker / next, zoom, download, and the snippets that weren't located.
+
+    Returns (selected index, zoom percent). The index is plain state in ss[key], not a widget key,
+    so the position survives while the other view is shown.
+    """
+    n = len(labels)
+    if ss.get(key) not in range(n):
+        ss[key] = 0
+    picker = f"{key}_picker"
+    ss[picker] = ss[key]
+
+    def go(index: int) -> None:
+        ss[key] = max(0, min(n - 1, index))
+
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.button(
+            ":material/chevron_left:",
+            key=f"{key}_prev",
+            help=f"Previous {noun}",
+            on_click=lambda: go(ss[key] - 1),
+            disabled=ss[key] == 0,
+        )
+        st.selectbox(
+            noun.capitalize(),
+            options=range(n),
+            format_func=lambda i: labels[i],
+            key=picker,
+            on_change=lambda: go(ss[picker]),
+            label_visibility="collapsed",
+            width=210,
+        )
+        st.button(
+            ":material/chevron_right:",
+            key=f"{key}_next",
+            help=f"Next {noun}",
+            on_click=lambda: go(ss[key] + 1),
+            disabled=ss[key] == n - 1,
+        )
+        st.caption(f"{ss[key] + 1} of {n}")
+        st.space("stretch")
+        zoom = st.number_input(
+            "Zoom",
+            min_value=ZOOM_MIN,
+            max_value=ZOOM_MAX,
+            value=ZOOM_DEFAULT,
+            step=ZOOM_STEP,
+            format="%d",
+            key="pv_zoom",
+            icon=":material/zoom_in:",
+            help=f"Zoom in percent, from {ZOOM_MIN} to {ZOOM_MAX} (100 = the PDF's own size)",
+            label_visibility="collapsed",
+            width=140,
+        )
+        st.caption("%")
+        if not_found:
+            with st.popover(f":material/warning: {len(not_found)}", help="Highlights that couldn't be located"):
+                st.caption(
+                    f"{len(not_found)} highlight(s) couldn't be located in the PDF, "
+                    "for example because it's a scanned image without a text layer."
+                )
+                for text in not_found:
                     st.markdown(f"> {text}")
-
         st.download_button(
-            "Download PDF",
+            ":material/download:",
             data=path.read_bytes(),
             file_name=path.name,
             mime="application/pdf",
             on_click="ignore",
+            key="pv_download",
+            help="Download PDF",
         )
+    return ss[key], int(zoom)
+
+
+def open_preview(path: Path, citations: list[dict]) -> None:
+    # Opened only on click, so PDFs are not rendered for every message on every rerun.
+    # The drawer is a dialog, so widgets inside it rerun only the drawer, not the chat.
+    for k in ("pv_evidence", "pv_page"):
+        ss.pop(k, None)
+
+    @st.dialog(path.name, width=PREVIEW_WIDTH, position="right", icon="📄")
+    def _preview() -> None:
+        modified = path.stat().st_mtime
+        snippets, quoted = evidence_snippets(citations)
+        ev = None
+        if snippets:
+            with st.spinner("Finding the evidence in the PDF…"):
+                ev = locate_evidence(str(path), modified, snippets)
+        not_found = ev.not_found if ev else []
+        # One entry per located snippet, in page order: (0-based page index, text, word boxes)
+        items = [(p.page_number - 1, t, b) for p in (ev.pages if ev else []) for t, b in zip(p.snippets, p.boxes)]
+
+        mode = DOCUMENT
+        if items:
+            mode = st.segmented_control(
+                "View", [EVIDENCE, DOCUMENT], default=EVIDENCE, required=True, key="pv_mode", label_visibility="collapsed"
+            )
+
+        if mode == EVIDENCE:
+            if quoted:
+                st.caption("Highlighted: the sentences the model quoted to build its answer.")
+            else:
+                st.caption("The model didn't quote this file. Highlighted: the passages retrieved from it.")
+            labels = [f"Evidence {i + 1} · page {page + 1}" for i, (page, _, _) in enumerate(items)]
+            i, zoom = toolbar(labels, "pv_evidence", "evidence", path, not_found)
+            page, text, boxes = items[i]
+            show_png(crop_png(str(path), modified, page, tuple(boxes), zoom / 100 * HIDPI), CHROME_EVIDENCE)
+            if quoted:
+                st.html(f'<div class="pv-quote" title="{escape(text)}">“{escape(text)}”</div>')
+        else:
+            highlights: dict[int, list] = {}
+            for page, _, boxes in items:
+                highlights.setdefault(page, []).extend(boxes)
+            total = count_pages(str(path), modified)
+            labels = [f"Page {i + 1}" + (" · evidence" if i in highlights else "") for i in range(total)]
+            if "pv_page" not in ss and highlights:
+                ss.pv_page = min(highlights)  # start on the first page with evidence
+            index, zoom = toolbar(labels, "pv_page", "page", path, not_found)
+            png = page_png(str(path), modified, index, zoom / 100 * HIDPI, tuple(highlights.get(index, ())))
+            show_png(png, CHROME_DOCUMENT)
 
     _preview()
 
@@ -194,6 +307,7 @@ with st.sidebar:
         st.rerun()
 
 # --- Main: chat --------------------------------------------------------------
+st.html(PREVIEW_CSS)  # blurred backdrop behind the preview drawer, image viewer styles
 st.title("📄 Ask your PDFs")
 st.caption("Answers use only your ingested documents and list their sources.")
 

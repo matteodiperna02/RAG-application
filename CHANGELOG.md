@@ -5,9 +5,18 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ## [Unreleased]
 
 ### Fixed
+- A boolean `passage` in the model's evidence (`true`) was read as passage 1; it is now ignored.
+- An `evidence` value that isn't a list, or an evidence entry that isn't an object, no longer makes the query function fail; it is ignored.
 - **Large PDFs** (KI-2): ingestion no longer sends all chunks in one OpenAI request and one Qdrant request. Chunks are processed in batches of `EMBED_BATCH_SIZE` (100), one Inngest step `embed-and-upsert-N` per batch, so a failed batch is retried alone ([ADR-0010](docs/adr/0010-batched-ingestion-steps.md)).
 
 ### Changed
+- `backend/answer.py` (new) holds `ANSWER_FORMAT`, the system prompt, `build_user_prompt`, `parse_answer` and `attach_quotes`, moved out of `backend/main.py` without changing the prompt.
+- `backend/vector_db.py` has `point_id(source_id, i)`, used by the ingest function. The IDs are unchanged, and a test pins them.
+- The OpenAI client in `backend/data_loader.py` is created on first use (`openai_client()`). Importing the backend no longer needs `OPENAI_API_KEY`; a missing key now fails the first embedding step in Inngest instead of uvicorn's start.
+- `find_source_file` and `evidence_snippets` moved from `ui/app.py` to `ui/sources.py` (no Streamlit code), so they can be tested.
+- [docs/interfaces.md](docs/interfaces.md): the UI waits up to 1800 s for an ingestion (was wrongly listed as 300 s).
+- **PDF preview:** clicking a source opens a resizable drawer on the right instead of a full-screen dialog, with the app behind it blurred. The **Evidence** view shows one evidence at a time with previous/next buttons and a list (no tabs, no *Show the full page*); the **Whole document** view is page by page (rendered with PyMuPDF), not a scrolling `st.pdf` viewer. A toolbar holds the navigation, a zoom from 100 % to 275 % and a download icon. The drawer fits the viewport; only the image area scrolls.
+- `evidence.find_evidence` no longer renders images: `EvidencePage` holds the matched word `boxes` (instead of `zoom_pngs` and `page_png`), and `render_crop` / `render_page` render at any scale. `ZOOM_SCALE` is removed.
 - The ingest step `embed-and-upsert` is replaced by `embed-and-upsert-1` … `embed-and-upsert-N`; `load-and-chunk` returns a `RAGIngestPlan` (counts and file hash) instead of the chunk texts. The run output `{"ingested": N}` is unchanged.
 - The UI waits up to 30 minutes for an ingestion (was 5).
 - **Project layout:** single package `src/rag_application/` with `backend/` and `ui/` subpackages; the `frontend/` folder is gone ([ADR-0009](docs/adr/0009-single-package-src-layout.md)). New start commands:
@@ -22,6 +31,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Unused `datetime` import in the backend.
 
 ### Added
+- **Automated tests** (KI-10, roadmap 0.2.0 item 1): `uv run pytest` runs about 160 tests in about 2 seconds ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)).
+  - Unit tests, which run with sockets blocked: evidence matching, answer parsing and prompt, chunking, embeddings batching, point IDs, the UI client's polling, Pydantic models, UI source helpers, and both Inngest functions through the SDK's mocked runner.
+  - Integration tests for `QdrantStorage` on a temporary Qdrant collection; skipped when Qdrant isn't running.
+  - A smoke test of `/api/inngest`.
+  - An opt-in paid end-to-end test (`RUN_OPENAI_TESTS=1 uv run pytest -m openai`).
+  - Baseline coverage: 100 % of the package except `ui/app.py`.
+- Dev dependency group: `pytest`, `pytest-socket`, `pytest-cov`, `httpx`; pytest and coverage settings in `pyproject.toml`.
+- Test-only environment variables `QDRANT_TEST_URL` and `RUN_OPENAI_TESTS` ([docs/configuration.md](docs/configuration.md)).
+- [docs/plans/0.2.0-automated-tests.md](docs/plans/0.2.0-automated-tests.md): the implementation plan.
 - Demo walkthrough with screenshots ([docs/demo.md](docs/demo.md)), shown in the README.
 - README: current version and the roadmap to `0.2.0` (tests, batched embeddings, reliable document identity).
 - `.env.example` template; the setup step now copies it to `.env`.

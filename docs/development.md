@@ -40,7 +40,9 @@ src/rag_application/
 | `backend` and `ui` don't import each other. | They are separate processes and could be deployed separately ([ADR-0009](adr/0009-single-package-src-layout.md)). |
 | Use absolute imports (`from rag_application.backend.vector_db import QdrantStorage`). | Works the same under uvicorn, Streamlit and plain Python. |
 | New settings go in `config.py`, with an environment override if they differ between machines. | One place to read and change them ([configuration.md](configuration.md)). |
-| Only `ui/app.py` contains Streamlit code. `rag_client.py` and `evidence.py` stay framework-free. | They can be tested and reused without Streamlit. |
+| Only `ui/app.py` contains Streamlit code. `rag_client.py`, `evidence.py` and `sources.py` stay framework-free. | They can be tested and reused without Streamlit. |
+| Logic worth testing goes in a pure function outside the Inngest function body or the Streamlit page (`backend/answer.py`, `vector_db.point_id`, `ui/sources.py`). | It can be unit tested without a server or a browser. |
+| Each change in behaviour comes with a test. | The suite is the first check against regressions ([§ 4](#4-tests)). |
 | Work inside an Inngest function goes in a named step (`ctx.step.run("verb-noun", ...)`). | Retries and traces happen per step. |
 | Step outputs are Pydantic models from `custom_types.py`, with `output_type=` set. | They are serialized by Inngest and must round-trip. |
 | A change to an event, output or payload updates [interfaces.md](interfaces.md). | The contracts are shared by processes and stored data. |
@@ -55,9 +57,10 @@ Style: PEP 8, type hints on public functions, a docstring on each module and on 
 2. Edit code:
    - **backend:** uvicorn `--reload` restarts automatically. If you added or renamed a function, also add it to `inngest.fast_api.serve(...)` and click **Sync** on the app in the Inngest dashboard (or restart the dev server).
    - **ui:** Streamlit shows **Rerun** in the top-right corner; choose **Always rerun** to reload on every save.
-3. Test the change from the UI or by sending an event from the Inngest dashboard.
-4. Inspect the run in the Inngest dashboard: each step's input, output and error.
-5. Update the documentation and the [CHANGELOG](../CHANGELOG.md) in the same commit.
+3. Run `uv run pytest` and add or update the tests for the change ([§ 4](#4-tests)).
+4. Test the change from the UI or by sending an event from the Inngest dashboard.
+5. Inspect the run in the Inngest dashboard: each step's input, output and error.
+6. Update the documentation and the [CHANGELOG](../CHANGELOG.md) in the same commit.
 
 ### Running a module on its own
 
@@ -90,7 +93,83 @@ print([p.page_number for p in ev.pages], ev.not_found)
 
 ## 4. Tests
 
-There is no automated test suite yet ([known-issues.md](known-issues.md)). Until there is one, run the manual test plan below before every commit that changes behaviour. Good first candidates for unit tests, because they need no network: `ui/evidence.py` (`_norm`, `_match`, `find_evidence` on a small PDF) and the JSON post-processing in `backend/main.py`.
+The automated suite runs with pytest. Run it before every commit:
+
+```bash
+uv run pytest
+```
+
+`uv sync` installs the test tools (the `dev` dependency group: `pytest`, `pytest-socket`, `pytest-cov`, `httpx`). Why the suite is built this way: [ADR-0011](adr/0011-testing-strategy.md).
+
+### 4.1 Commands
+
+| Command | What runs | Needs |
+|---|---|---|
+| `uv run pytest` | everything; integration tests are skipped if Qdrant is down | nothing (Qdrant optional) |
+| `uv run pytest -m "not integration"` | unit and smoke tests only | nothing |
+| `uv run pytest -m integration` | integration tests only | `docker start qdrantRagDb` |
+| `uv run pytest --cov` | everything, with a coverage report | — |
+| `uv run pytest tests/unit/test_evidence.py -k hyphen` | one file, tests whose name matches | — |
+| `QDRANT_TEST_URL=http://localhost:6334 uv run pytest -m integration` | integration tests against another Qdrant | a second Qdrant |
+| `RUN_OPENAI_TESTS=1 uv run pytest -m openai` | the paid end-to-end test (a fraction of a cent) | a real key in `.env` |
+
+The whole suite takes about 2 seconds. There is no CI: run it locally.
+
+### 4.2 Layout
+
+```
+tests/
+├── conftest.py                  safe environment, shared fixtures, markers, Qdrant check
+├── pdf_factory.py               builds test PDFs with PyMuPDF (no binary fixtures in git)
+├── unit/                        no network, no servers
+│   ├── test_answer.py           prompt, answer JSON parsing, quote attachment (backend/answer.py)
+│   ├── test_chunking.py         load_and_chunk_pdf, its cache, file_sha256
+│   ├── test_embeddings.py       embed_texts batching, lazy OpenAI client
+│   ├── test_evidence.py         word normalization, matching, find_evidence, page rendering
+│   ├── test_functions.py        both Inngest functions, run with the SDK's mocked runner
+│   ├── test_models.py           Pydantic models round-trip; run output contracts
+│   ├── test_point_ids.py        deterministic point IDs (ADR-0004)
+│   ├── test_rag_client.py       event sending and run polling, with HTTP faked
+│   └── test_sources.py          source file lookup and snippet choice (ui/sources.py)
+├── integration/
+│   └── test_vector_db.py        QdrantStorage on a temporary collection
+├── smoke/
+│   └── test_inngest_endpoint.py GET /api/inngest through FastAPI's TestClient
+└── e2e/
+    └── test_openai_roundtrip.py real embeddings + Qdrant (marker `openai`, skipped by default)
+```
+
+### 4.3 How the isolation works
+
+| Concern | Mechanism |
+|---|---|
+| Your `.env` | `conftest.py` sets `OPENAI_API_KEY` to a fake key and `QDRANT_COLLECTION` to `test_should_not_be_used` **before** any project import, so `load_dotenv()` never overrides them. Tests never use your key or the `docs` collection. |
+| Network | `pytest-socket` blocks every socket (`--disable-socket` in `pyproject.toml`). A unit test that reaches the network fails with `SocketBlockedError`. |
+| Qdrant | Tests marked `integration` may connect to `localhost` only. The `qdrant_url` fixture skips them if Qdrant isn't reachable. Each test creates a collection `test_<random>` with 4-dimensional vectors and deletes it afterwards; leftovers from a killed run are deleted at the start of the next run, so don't run two test sessions against the same Qdrant at once. |
+| OpenAI | The `fake_openai` fixture replaces `data_loader.openai_client()` with a fake that records every request and returns predictable vectors. Only tests marked `openai` use the real API, and only with `RUN_OPENAI_TESTS=1`. |
+| Caches | `load_and_chunk_pdf_cached` and `openai_client` are cleared before and after every test. |
+
+### 4.4 Writing a new test
+
+- **Where:** `tests/unit/` if it needs nothing outside the process; `tests/integration/` with `pytestmark = pytest.mark.integration` if it needs Qdrant.
+- **PDFs:** use the fixtures `simple_pdf`, `pdf_with_blank_page`, `empty_pdf`, `long_pdf`, `hyphenated_pdf`, or build one with `make_pdf(tmp_path / "x.pdf", ["page 1 text", None, "page 3 text"])` (`None` is a page without text). The texts of `simple_pdf` are `PAGE_1`…`PAGE_3` in `conftest.py`.
+- **Embeddings:** take the `fake_openai` fixture; `fake_openai.embeddings.calls` lists the requests.
+- **Qdrant:** in `tests/integration/test_vector_db.py`, the `storage` fixture gives a `QdrantStorage` on a fresh collection.
+- **Inngest functions:** `mocked.trigger(main.rag_query_pdf_ai, event, client, step_stubs={"llm-answer": ...})`, as in `tests/unit/test_functions.py`. The runner is experimental in the SDK; keep such tests in that file.
+- **Logic in the UI:** put it in a module without Streamlit (`ui/sources.py`, `ui/evidence.py`) and test it there; `ui/app.py` is covered only by the manual test plan.
+
+### 4.5 Tests that guard decisions
+
+Some tests fail on purpose when a decision changes. Update them only when the change is intended:
+
+| Test | Guards |
+|---|---|
+| `test_point_ids.py::test_point_id_known_value` | The point ID formula. Changing it duplicates every stored document on its next ingestion. |
+| `test_answer.py::test_user_prompt_snapshot` | The exact prompt text. |
+| `test_answer.py::test_answer_format_schema_is_strict` | The strict JSON schema required by OpenAI structured outputs. |
+| `test_inngest_endpoint.py` | Function IDs and event names used by the UI and the dashboard. |
+
+The automated tests don't cover the Streamlit UI. Run the manual test plan below for any change to `ui/app.py`, and once in full before a release.
 
 ---
 
@@ -106,7 +185,7 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 | T4 | Ingest the same PDF again | Same N; the Qdrant point count doesn't change |
 | T5 | Ingest two PDFs at once | Both listed; two completed runs |
 | T6 | Ask a question answered in the PDF | Answer plus "Sources · 1 file(s), 5 passages" with pages |
-| T7 | Click the source | Dialog with page tabs, highlighted quote crops, "Whole document" viewer, Download button |
+| T7 | Click the source | Right-hand drawer, background blurred, no scrollbar on the drawer; Evidence view with one highlighted quote at a time and ‹ › navigation across evidences; "Whole document" view one page at a time; zoom 100–275 % changes the image size (the image area scrolls); download icon in the toolbar |
 | T8 | Ask something not in the PDF | The answer says the documents don't contain it; sources marked "retrieved, not quoted" |
 | T9 | Set "Passages to retrieve" to 1, then ask | "1 passages"; the `embed-and-search` output in Inngest has one context |
 | T10 | Stop Qdrant, ask a question | The run fails and retries in Inngest; the UI shows "Couldn't get an answer: the run failed…" |
@@ -125,6 +204,7 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 4. Sync the app in the dashboard; `function_count` in `/api/inngest` goes up by one.
 5. If the UI calls it, add a wrapper in `ui/rag_client.py`.
 6. Document the event in [interfaces.md](interfaces.md).
+7. Update `function_count` and the expected triggers in `tests/smoke/test_inngest_endpoint.py`, and add a test in `tests/unit/test_functions.py`.
 
 ### 6.2 Add flow control
 
@@ -145,13 +225,13 @@ The argument names match the installed SDK (`inngest` 0.5.20). Note that the vid
 
 ### 6.3 Change the embedding model
 
-1. Set `EMBED_MODEL` and `EMBED_DIM` in `config.py`.
+1. Set `EMBED_MODEL` and `EMBED_DIM` in `config.py`. Check the new model with `RUN_OPENAI_TESTS=1 uv run pytest -m openai`.
 2. Use a new collection (`QDRANT_COLLECTION=docs_small`) or delete `docs`: Qdrant rejects vectors of a different size.
 3. Re-ingest every document.
 
 ### 6.4 Change the chat model or the prompt
 
-`LLM_MODEL` in `config.py`; the prompt and `ANSWER_FORMAT` in `backend/main.py`. The model must support strict `json_schema` responses. Check T6–T8 afterwards.
+`LLM_MODEL` in `config.py`; the prompt, `SYSTEM_PROMPT` and `ANSWER_FORMAT` in `backend/answer.py`. The model must support strict `json_schema` responses. A prompt change makes `test_user_prompt_snapshot` fail: update its expected string. Check T6–T8 afterwards.
 
 ---
 
@@ -160,3 +240,4 @@ The argument names match the installed SDK (`inngest` 0.5.20). Note that the vid
 - Branch from `main` for each change; keep commits focused, with an imperative subject line.
 - Never commit `.env`, `qdrant_storage/`, `uploads/` or `__pycache__/` (already in `.gitignore`).
 - Update docs and CHANGELOG in the same commit as the code.
+- `uv run pytest` must pass before committing and merging.

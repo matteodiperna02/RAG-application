@@ -30,7 +30,7 @@ Question: *"What is a weighted graph, and what are its primary applications?"*, 
 
 ### 1.4 Check the evidence
 
-Clicking a source opens the PDF preview. There is one tab per page holding evidence. Each sentence the model quoted is highlighted and zoomed in, with the quote as a caption underneath. **Show the full page**, the **Whole document** viewer and **Download PDF** are also available.
+Clicking a source opens the PDF preview in a panel on the right. The **Evidence** view shows one quoted sentence at a time, highlighted, with the quote as a caption underneath; the ‹ › buttons and the list move between them. The **Whole document** view shows one page at a time. The toolbar also has the zoom (100–275 %) and the download icon.
 
 The definition, on page 1:
 
