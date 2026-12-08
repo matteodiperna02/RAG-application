@@ -1,6 +1,6 @@
 # Qdrant: what it is and how this project uses it
 
-This document explains what a vector database is, what Qdrant does, and how the code in [src/rag_application/vector_db.py](../../src/rag_application/vector_db.py) uses it to store and search PDF chunks. To run the Qdrant server locally, see [docker.md](docker.md). For the overall application design, see [architecture.md](../architecture.md).
+This document explains what a vector database is, what Qdrant does, and how the code in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py) uses it to store and search PDF chunks. To run the Qdrant server locally, see [docker.md](docker.md). For the overall application design, see [architecture.md](../architecture.md).
 
 ---
 
@@ -13,7 +13,7 @@ In a RAG app, each chunk of a PDF is turned into a vector by an embedding model.
 | Feature | What it means |
 |---|---|
 | **Similarity search** | Given a vector, returns the `k` closest stored vectors in milliseconds, even with millions of them. |
-| **Payloads** | Each vector carries a JSON object with the human-readable data, here the chunk text and the PDF it came from. |
+| **Payloads** | Each vector carries a JSON object with the human-readable data, here the chunk text, the PDF it came from and its page. |
 | **Collections** | Named groups of vectors with the same size, like tables in a SQL database. |
 | **Upsert** | Insert a point, or replace it if one with the same ID already exists. Re-ingesting a PDF does not create duplicates. |
 | **Persistence** | Data is written to disk (`./qdrant_storage` through the Docker volume), so it survives restarts. |
@@ -34,11 +34,11 @@ The LLM cannot read every PDF for every question: it would be slow, expensive an
 |---|---|
 | **Server** | The Qdrant program, running in the Docker container `qdrantRagDb` on port `6333`. |
 | **Client** | `QdrantClient`, from the `qdrant-client` Python package. Sends HTTP requests to the server. |
-| **Collection** | `docs`: holds every chunk of every ingested PDF. |
+| **Collection** | `docs` (`QDRANT_COLLECTION`): holds every chunk of every ingested PDF. |
 | **Point** | One stored item: an **ID**, a **vector** and a **payload**. One point = one PDF chunk. |
 | **Vector** | The embedding of a chunk: 3072 floats from OpenAI `text-embedding-3-large`. |
 | **Dimension (`size`)** | How many numbers each vector has. Fixed when the collection is created and must match the embedding model: `3072`. |
-| **Payload** | `{"source": "report.pdf", "text": "...chunk text..."}`: what we get back and send to the LLM. |
+| **Payload** | `{"source": "report.pdf", "page": 3, "text": "...chunk text..."}`: what we get back, send to the LLM and show as a citation. |
 | **Distance** | The formula that measures how close two vectors are. Here `COSINE`: compares the direction of the vectors, the usual choice for text embeddings. |
 | **Top-k** | How many results a search returns (`top_k=5` by default). More results give the LLM more context but take more tokens. |
 
@@ -46,15 +46,17 @@ The LLM cannot read every PDF for every question: it would be slow, expensive an
 
 ## 3. The code, line by line
 
-The class lives in [src/rag_application/vector_db.py](../../src/rag_application/vector_db.py). The video writes it from 28:12 to 36:43. This is the complete file, updated for the installed `qdrant-client` 1.20:
+The class lives in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py). The video writes it from 28:12 to 36:43. This is the complete file, updated for the installed `qdrant-client` 1.20, with page-aware citations and defaults read from `config.py`:
 
 ```python
 from qdrant_client import QdrantClient
 from qdrant_client.models import VectorParams, Distance, PointStruct
 
+from rag_application.config import EMBED_DIM, QDRANT_COLLECTION, QDRANT_URL
+
 
 class QdrantStorage:
-    def __init__(self, url="http://localhost:6333", collection="docs", dim=3072):
+    def __init__(self, url=QDRANT_URL, collection=QDRANT_COLLECTION, dim=EMBED_DIM):
         self.client = QdrantClient(url=url, timeout=30)
         self.collection = collection
         if not self.client.collection_exists(self.collection):
@@ -80,6 +82,7 @@ class QdrantStorage:
 
         contexts = []
         sources = set()
+        citations = []
 
         for r in results:
             payload = getattr(r, "payload", None) or {}
@@ -88,8 +91,9 @@ class QdrantStorage:
             if text:
                 contexts.append(text)
                 sources.add(source)
+                citations.append({"source": source, "page": payload.get("page"), "text": text})
 
-        return {"contexts": contexts, "sources": list(sources)}
+        return {"contexts": contexts, "sources": list(sources), "citations": citations}
 ```
 
 ### 3.1 The imports
@@ -114,7 +118,7 @@ from qdrant_client.models import VectorParams, Distance, PointStruct
 class QdrantStorage:
 ```
 
-The class wraps the Qdrant client behind three methods, so the rest of the app never deals with Qdrant's API directly. The Inngest functions in `main.py` will just do `QdrantStorage().upsert(...)` or `QdrantStorage().search(...)`.
+The class wraps the Qdrant client behind three methods, so the rest of the app never deals with Qdrant's API directly. The Inngest functions in `backend/main.py` just do `QdrantStorage().upsert(...)` or `QdrantStorage().search(...)`.
 
 | Method | Called by | Does |
 |---|---|---|
@@ -134,11 +138,11 @@ def __init__(self, url="http://localhost:6333", collection="docs", dim=3072):
 
 `__init__` runs every time you write `QdrantStorage()`. All three arguments have defaults, so in this project you normally pass none.
 
-| Argument | Purpose |
-|---|---|
-| `url="http://localhost:6333"` | Where the server is: the port published by the Docker container `qdrantRagDb`. In production, the URL of a deployed Qdrant or of Qdrant Cloud. |
-| `collection="docs"` | The name of the collection every PDF chunk goes into. |
-| `dim=3072` | The vector size. It must equal the output size of the embedding model, `text-embedding-3-large` (3072 numbers). With another model this changes, e.g. 1536 for `text-embedding-3-small`. |
+| Argument | Default | Purpose |
+|---|---|---|
+| `url` | `QDRANT_URL` = `http://localhost:6333` | Where the server is: the port published by the Docker container `qdrantRagDb`. In production, the URL of a deployed Qdrant or of Qdrant Cloud. |
+| `collection` | `QDRANT_COLLECTION` = `docs` | The name of the collection every PDF chunk goes into. |
+| `dim` | `EMBED_DIM` = `3072` | The vector size. It must equal the output size of the embedding model, `text-embedding-3-large` (3072 numbers). With another model this changes, e.g. 1536 for `text-embedding-3-small`. |
 
 | Line | Purpose |
 |---|---|
@@ -183,9 +187,9 @@ The method takes three lists of the same length. Position `i` in each list descr
 
 | Argument | Example | Content |
 |---|---|---|
-| `ids` | `["3f2a9c1e-...", "8b71d0aa-..."]` | One unique ID per chunk. Qdrant accepts only unsigned integers or UUIDs. The app will use `uuid5(f"{source}:{i}")`, which always gives the same ID for the same chunk of the same PDF. |
+| `ids` | `["3f2a9c1e-...", "8b71d0aa-..."]` | One unique ID per chunk. Qdrant accepts only unsigned integers or UUIDs. The app uses `uuid5(f"{source_id}:{i}")`, which always gives the same ID for the same chunk of the same PDF ([ADR-0004](../adr/0004-deterministic-point-ids.md)). |
 | `vectors` | `[[0.012, -0.031, ...], ...]` | One 3072-number embedding per chunk, from OpenAI. |
-| `payloads` | `[{"source": "report.pdf", "text": "..."}, ...]` | The human-readable data for each chunk, returned later by `search`. |
+| `payloads` | `[{"source": "report.pdf", "page": 1, "text": "..."}, ...]` | The human-readable data for each chunk, returned later by `search`. |
 
 **Building the points.** The list comprehension pairs the three lists into `PointStruct` objects, the format Qdrant requires. It is the short form of:
 
@@ -235,7 +239,7 @@ Each result is a `ScoredPoint`, sorted from most to least similar:
 
 ```python
 ScoredPoint(id="3f2a9c1e-...", version=3, score=0.82,
-            payload={"source": "report.pdf", "text": "Revenue grew 12% in 2024..."},
+            payload={"source": "report.pdf", "page": 4, "text": "Revenue grew 12% in 2024..."},
             vector=None)
 ```
 
@@ -246,9 +250,10 @@ ScoredPoint(id="3f2a9c1e-...", version=3, score=0.82,
 ```python
 contexts = []
 sources = set()
+citations = []
 ```
 
-`contexts` is a list because order matters (most relevant first). `sources` is a set so each PDF is listed once, even if several of its chunks match.
+`contexts` is a list because order matters (most relevant first). `sources` is a set so each PDF is listed once, even if several of its chunks match. `citations` keeps, for each result and in the same order, its source, page and text: this is what lets the answer point to a specific page.
 
 **Step 3: read each result.**
 
@@ -260,6 +265,7 @@ for r in results:
     if text:
         contexts.append(text)
         sources.add(source)
+        citations.append({"source": source, "page": payload.get("page"), "text": text})
 ```
 
 | Line | Purpose |
@@ -269,11 +275,12 @@ for r in results:
 | `payload.get("source", "")` | The PDF the chunk came from. |
 | `if text:` | Skips results with no text: they would give the LLM nothing. |
 | `contexts.append(text)` / `sources.add(source)` | Collects the text and the source. |
+| `citations.append({...})` | Keeps the link between text, source and page. `payload.get("page")` is `None` for points ingested before page numbers were stored. |
 
 **Step 4: return.**
 
 ```python
-return {"contexts": contexts, "sources": list(sources)}
+return {"contexts": contexts, "sources": list(sources), "citations": citations}
 ```
 
 This line is at the level of `for`, **after** the loop. If it is indented inside the loop, the function returns after the first result and `top_k` is ignored. `list(sources)` turns the set back into a list, because the result is sent through Inngest as JSON and JSON has no sets.
@@ -282,10 +289,12 @@ Example result:
 
 ```python
 {"contexts": ["Revenue grew 12% in 2024...", "The main driver was..."],
- "sources": ["report.pdf"]}
+ "sources": ["report.pdf"],
+ "citations": [{"source": "report.pdf", "page": 4, "text": "Revenue grew 12% in 2024..."},
+               {"source": "report.pdf", "page": 5, "text": "The main driver was..."}]}
 ```
 
-The contexts go into the `gpt-4o-mini` prompt; the sources are shown to the user under the answer. Because `sources` is a set, you lose which context came from which PDF. The video accepts this; if you need the link, keep `sources` as a list filled in the same order as `contexts`.
+The citations are numbered `[1]`, `[2]`, … in the `gpt-4o-mini` prompt, so the model can say which passage each quote comes from; the sources are shown to the user under the answer. The video returns only `contexts` and `sources`, which loses the link between each passage and its PDF; `citations` keeps it.
 
 ### 3.7 Difference from the video
 
@@ -295,8 +304,11 @@ The video calls `self.client.search(collection_name=..., query_vector=..., with_
 |---|---|
 | `results = self.client.search(...)` | `results = self.client.query_points(...).points` |
 | `query_vector=query_vector` | `query=query_vector` |
+| Payload `{source, text}` | Payload `{source, page, text}` |
+| Returns `{contexts, sources}` | Also returns `citations` |
+| Hard-coded URL and collection | Defaults from `config.py`, overridable with `QDRANT_URL` and `QDRANT_COLLECTION` |
 
-Everything else, including the shape of each result (`r.payload`), is the same.
+The shape of each result (`r.payload`) is the same.
 
 ---
 
@@ -310,11 +322,11 @@ Everything else, including the shape of each result (`r.payload`), is the same.
                                                              written to ./qdrant_storage
  query:   question -> OpenAI embedding
           QdrantStorage.search(vector, top_k=5) ----------->  nearest 5 points
-          <------------- {contexts, sources} ---------------
-          contexts -> gpt-4o-mini prompt -> answer + sources
+          <------- {contexts, sources, citations} ----------
+          numbered citations -> gpt-4o-mini prompt -> answer + quotes + sources
 ```
 
-Qdrant never calls OpenAI: it only stores and compares numbers. Turning text into vectors happens in `data_loader.py` (see [architecture.md § 3](../architecture.md#3-components-planned-modules)).
+Qdrant never calls OpenAI: it only stores and compares numbers. Turning text into vectors happens in `backend/data_loader.py` (see [architecture.md § 5](../architecture.md#5-components-code)).
 
 ---
 
@@ -324,41 +336,39 @@ With the container running (see [docker.md § 4](docker.md#4-creating-the-contai
 
 ```bash
 uv run python -c "
-from rag_application.vector_db import QdrantStorage
-s = QdrantStorage()
-s.upsert(['00000000-0000-0000-0000-000000000001'], [[0.1] * 3072], [{'source': 'test.pdf', 'text': 'hello'}])
+from rag_application.backend.vector_db import QdrantStorage
+s = QdrantStorage(collection='docs_test')
+s.upsert(['00000000-0000-0000-0000-000000000001'], [[0.1] * 3072], [{'source': 'test.pdf', 'page': 1, 'text': 'hello'}])
 print(s.search([0.1] * 3072, top_k=1))
 "
 ```
 
+The test uses a separate collection, `docs_test`, so it doesn't mix with your real documents.
+
 | Check | Expected result |
 |---|---|
-| Output of the command above | `{'contexts': ['hello'], 'sources': ['test.pdf']}` |
-| http://localhost:6333/dashboard → **Collections** | `docs` listed, with 1 point, vector size 3072, distance Cosine |
-| `ls qdrant_storage/collections` | A `docs` folder |
+| Output of the command above | `{'contexts': ['hello'], 'sources': ['test.pdf'], 'citations': [{'source': 'test.pdf', 'page': 1, 'text': 'hello'}]}` |
+| http://localhost:6333/dashboard → **Collections** | `docs_test` listed, with 1 point, vector size 3072, distance Cosine |
+| `ls qdrant_storage/collections` | A `docs_test` folder (and `docs`, once a PDF is ingested) |
 
-To remove the test data, delete the `docs` collection from the dashboard; the constructor recreates it empty on the next run.
+To remove the test data, delete the `docs_test` collection from the dashboard.
 
 ### Troubleshooting
 
+See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specific to this class:
+
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ResponseHandlingException` / connection refused | The Qdrant container is not running. | Start `qdrantRagDb` in Docker Desktop or with `docker start qdrantRagDb`. |
-| `AttributeError: 'QdrantClient' object has no attribute 'search'` | Code copied from the video. | Use `query_points(..., query=vector).points`, as in § 3.6. |
 | `AttributeError: 'QdrantStorage' object has no attribute 'upsert'` (or `'search'`) | The methods are indented inside `__init__`. | Move `def upsert` and `def search` to 4 spaces, the same level as `def __init__` (§ 3.2). |
 | `search` returns only one context even with `top_k=5` | `return` is indented inside the `for` loop. | Move `return` to the level of `for` (§ 3.6, step 4). |
-| `Wrong input: Vector dimension error: expected dim: 3072, got 1536` | The embedding model doesn't match the collection size (e.g. `text-embedding-3-small` gives 1536). | Use `text-embedding-3-large`, or delete the collection and create it with the right `dim`. |
-| `Unable to parse UUID` / invalid point ID | IDs must be unsigned integers or UUIDs, not arbitrary strings. | Generate IDs with `uuid.uuid5(...)` and pass `str(...)`. |
-| Search returns `contexts: []` | Nothing ingested yet, or payloads lack a `text` key. | Ingest a PDF first; check the payloads in the dashboard. |
 
 ---
 
-## 6. What comes next in this project
+## 6. How the rest of the app uses it
 
-- **`vector_db.py`** with the `QdrantStorage` class above.
-- **`rag/ingest_pdf`** calls `QdrantStorage().upsert(...)` in its *embed and upsert* step, after `data_loader.py` has chunked and embedded the PDF.
-- **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k)`; the contexts go into the `gpt-4o-mini` prompt.
-- **Production**: deploy Qdrant (same Docker image on a server, or Qdrant Cloud) and read the URL (and API key, if any) from `.env` instead of the hard-coded `localhost:6333`.
+- **`rag/ingest_pdf`** calls `QdrantStorage().upsert(...)` in its `embed-and-upsert` step, after `data_loader.py` has chunked and embedded the PDF.
+- **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k)` in its `embed-and-search` step; the citations go into the `gpt-4o-mini` prompt.
+- **Production:** deploy Qdrant (the same Docker image on a server, or Qdrant Cloud) and set `QDRANT_URL`. An API key isn't supported yet: it would be one more argument to `QdrantClient`.
 
 ---
 
@@ -367,4 +377,4 @@ To remove the test data, delete the `docs` collection from the dashboard; the co
 - Qdrant documentation: https://qdrant.tech/documentation/
 - Python client: https://python-client.qdrant.tech/
 - Query API (`query_points`): https://qdrant.tech/documentation/concepts/search/
-- Reference video transcript, 25:06 to 36:43: [transcription.md](../transcription.md)
+- Reference video transcript, 25:06 to 36:43: [reference/transcription.md](../reference/transcription.md)

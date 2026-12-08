@@ -1,0 +1,37 @@
+# Documentation
+
+Documentation for **RAG-application** `0.1.0`, a local PDF question-answering system built on Retrieval-Augmented Generation. For installation and first run, start from the [project README](../README.md).
+
+## Map
+
+| Document | Type | Read it to… |
+|---|---|---|
+| [demo.md](demo.md) | Walkthrough | see the application in action, with screenshots |
+| [architecture.md](architecture.md) | Design | understand the system: context, components, runtime flows, data model, quality attributes |
+| [interfaces.md](interfaces.md) | Reference | call the functions: Inngest events, run outputs, Qdrant payload, Pydantic models |
+| [configuration.md](configuration.md) | Reference | change a setting: environment variables and every constant, with its file |
+| [development.md](development.md) | Guide | work on the code: workflow, conventions, manual test plan, how to extend |
+| [troubleshooting.md](troubleshooting.md) | Guide | fix a problem: symptoms, causes and fixes by component |
+| [known-issues.md](known-issues.md) | Status | know what doesn't work yet and what's planned |
+| [adr/](adr/README.md) | Decisions | know why the main design choices were made |
+| [technologies/inngest.md](technologies/inngest.md) | Explainer | learn Inngest and how the backend uses it |
+| [technologies/qdrant.md](technologies/qdrant.md) | Explainer | learn Qdrant and the `QdrantStorage` class |
+| [technologies/docker.md](technologies/docker.md) | Explainer | learn Docker and run the Qdrant container |
+| [technologies/streamlit.md](technologies/streamlit.md) | Explainer | learn how the UI, the Inngest client and the evidence highlighter work |
+| [reference/transcription.md](reference/transcription.md) | Source | read the transcript of the reference video |
+| [../CHANGELOG.md](../CHANGELOG.md) | History | see what changed in each milestone |
+
+## Suggested reading order
+
+1. New to the project: [README](../README.md) → [demo.md](demo.md) → [architecture.md](architecture.md) → the technology explainers.
+2. Changing code: [development.md](development.md) → [interfaces.md](interfaces.md) → [configuration.md](configuration.md).
+3. Something is broken: [troubleshooting.md](troubleshooting.md) → [known-issues.md](known-issues.md).
+
+## Conventions
+
+- Documentation is written in English, in Markdown, and lives next to the code: update it in the same commit as the change it describes.
+- Paths are relative to the project root unless a link says otherwise.
+- Commands are run from the project root, with `uv run` for anything Python.
+- Each significant design choice gets a new ADR in [adr/](adr/README.md); ADRs are never edited after acceptance, only superseded.
+- Images go in [images/](images/); demo screenshots in [images/demo/](images/demo/), numbered in walkthrough order.
+- User-visible changes are recorded in [CHANGELOG.md](../CHANGELOG.md).

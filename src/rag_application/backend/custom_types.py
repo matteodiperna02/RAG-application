@@ -3,7 +3,7 @@ import pydantic
 class RAGChunkAndSrc(pydantic.BaseModel):
     chunks: list[str]
     pages: list[int] = []  # 1-based page number of each chunk
-    source_id: str=None
+    source_id: str | None = None
 
 class RAGUpsertResult(pydantic.BaseModel):
     ingested: int

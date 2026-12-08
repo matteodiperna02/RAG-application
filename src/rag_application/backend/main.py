@@ -3,16 +3,13 @@ from fastapi import FastAPI
 import inngest
 import inngest.fast_api
 from inngest.experimental import ai
-from dotenv import load_dotenv
 import uuid
 import os
-import datetime
 import json
-from rag_application.data_loader import load_and_chunk_pdf, embed_texts
-from rag_application.vector_db import QdrantStorage
-from rag_application.custom_types import RAGQueryResult, RAGChunkAndSrc, RAGSearchResult, RAGUpsertResult
-
-load_dotenv()
+from rag_application.config import DEFAULT_TOP_K, INNGEST_APP_ID, LLM_MAX_TOKENS, LLM_MODEL, LLM_TEMPERATURE
+from rag_application.backend.data_loader import load_and_chunk_pdf, embed_texts
+from rag_application.backend.vector_db import QdrantStorage
+from rag_application.backend.custom_types import RAGQueryResult, RAGChunkAndSrc, RAGSearchResult, RAGUpsertResult
 
 # Structured answer: the text plus the exact sentences it relies on, used by the UI to highlight evidence
 ANSWER_FORMAT = {
@@ -44,7 +41,7 @@ ANSWER_FORMAT = {
 }
 
 inngest_client = inngest.Inngest(
-    app_id="rag_app",
+    app_id=INNGEST_APP_ID,
     logger=logging.getLogger("uvicorn"),
     is_production=False,
     serializer=inngest.PydanticSerializer(),
@@ -82,7 +79,7 @@ async def rag_ingest_pdf(ctx: inngest.Context):
 )
 
 async def rag_query_pdf_ai(ctx: inngest.Context): 
-    def _search(question: str, top_k: int = 5): 
+    def _search(question: str, top_k: int = DEFAULT_TOP_K):
         query_vec = embed_texts([question])[0]
         store = QdrantStorage()
         found = store.search(query_vec, top_k)
@@ -90,7 +87,7 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
     
     # LLM prompt construction 
     question = ctx.event.data["question"]
-    top_k = int(ctx.event.data.get("top_k", 5))
+    top_k = int(ctx.event.data.get("top_k", DEFAULT_TOP_K))
 
     found = await ctx.step.run("embed-and-search", lambda: _search(question, top_k), output_type=RAGSearchResult)
 
@@ -111,7 +108,7 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
     # adapter openai
     adapter = ai.openai.Adapter(
         auth_key=os.getenv("OPENAI_API_KEY"),
-        model="gpt-4o-mini"
+        model=LLM_MODEL
     )
 
     # model response params
@@ -119,8 +116,8 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
         "llm-answer", 
         adapter=adapter, 
         body={
-            "max_tokens": 1024, 
-            "temperature": 0.2, 
+            "max_tokens": LLM_MAX_TOKENS,
+            "temperature": LLM_TEMPERATURE,
             "messages": [
                 {"role": "system", "content": "You answer questions using only the provided context."},
                 {"role": "user", "content": user_content}
@@ -142,12 +139,12 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
         if isinstance(i, int) and 1 <= i <= len(found.citations) and quote:
             found.citations[i - 1].quotes.append(quote)
 
-    return {
-        "answer": answer,
-        "sources": found.sources,
-        "num_contexts": len(found.contexts),
-        "citations": [c.model_dump() for c in found.citations],
-    }
+    return RAGQueryResult(
+        answer=answer,
+        sources=found.sources,
+        num_contexts=len(found.contexts),
+        citations=found.citations,
+    ).model_dump()
 
 
 app = FastAPI()

@@ -1,128 +1,240 @@
-# Architecture and Tooling
+# Architecture
 
-This document describes how the RAG (Retrieval-Augmented Generation) application is structured and what each installed package does. It follows the design from the reference video ([transcription](transcription.md)).
-
-> **Status:** the project is scaffolded (`uv init` + dependencies). The source under `src/rag_application/` is still a stub; the modules described below are the target design.
-
----
-
-## 1. What the application does
-
-A PDF question-answering app:
-
-1. **Ingest:** the user uploads a PDF. It is read, split into chunks, embedded with OpenAI and stored in a Qdrant vector database.
-2. **Query:** the user asks a question. The question is embedded, the most similar chunks are retrieved from Qdrant, and an OpenAI chat model answers using only those chunks as context. The answer is returned with its sources.
-
-Both workflows run as **Inngest functions**, which adds retries, step-level logging and tracing, throttling, rate limiting and concurrency control on top of a normal FastAPI app. How Inngest works is explained in [inngest.md](inngest.md).
-
----
-
-## 2. High-level architecture
-
-```
-┌──────────────────┐   send event    ┌──────────────────────┐   HTTP (/api/inngest)   ┌──────────────────────────┐
-│  Streamlit UI    │ ──────────────▶ │  Inngest Dev Server  │ ──────────────────────▶ │  FastAPI app (uvicorn)    │
-│ frontend/app.py  │ ◀────────────── │  localhost:8288      │ ◀────────────────────── │  main.py                  │
-└──────────────────┘  poll run result└──────────────────────┘     step results        │  ├─ rag/ingest_pdf         │
-                                                                                      │  └─ rag/query_pdf_ai       │
-                                                                                      └──────┬──────────────┬─────┘
-                                                                                             │              │
-                                                                          data_loader.py     │              │ vector_db.py
-                                                                     (LlamaIndex + OpenAI)   ▼              ▼
-                                                                                      ┌────────────┐  ┌──────────────┐
-                                                                                      │ OpenAI API │  │ Qdrant :6333 │
-                                                                                      │ embeddings │  │ (Docker)     │
-                                                                                      │ + chat LLM │  │ collection:  │
-                                                                                      └────────────┘  │ "docs"       │
-                                                                                                      └──────────────┘
-```
-
-The front end never calls the API directly. It **sends events** to the Inngest server, which calls the matching function on the FastAPI app through the `/api/inngest` endpoint. Results are read back by polling the Inngest REST API (`GET /v1/events/{event_id}/runs`).
-
----
-
-## 3. Components (planned modules)
-
-| File | Role |
+| | |
 |---|---|
-| `.env` | Secrets: `OPENAI_API_KEY` (never commit it). |
-| `main.py` | FastAPI app, Inngest client, Pydantic models, and the two Inngest functions; served with `inngest.fast_api.serve(app, client, [functions])`. |
-| `vector_db.py` | `QdrantStorage` class: creates the collection if missing (`size=3072`, `Distance.COSINE`), `upsert(ids, vectors, payloads)`, `search(query_vector, top_k=5)` → `{contexts, sources}`. |
-| `data_loader.py` | `load_and_chunk_pdf(path)` with `PDFReader` + `SentenceSplitter(chunk_size=1000, chunk_overlap=200)`; `embed_texts(texts)` with OpenAI `text-embedding-3-large` (3072 dims). |
-| `custom_types.py` (or inside `main.py`) | Pydantic models: `RAGChunkAndSrc`, `RAGUpsertResult`, `RAGSearchResult`, `RAGQueryResult`. |
-| `frontend/app.py` | UI: upload a PDF → send `rag/ingest_pdf`; ask a question → send `rag/query_pdf_ai`, then poll for the run output. |
-| `qdrant_storage/` | Docker volume holding the Qdrant data (add it to `.gitignore`). |
-
-### 3.1 Ingest flow — event `rag/ingest_pdf`
-
-Event data: `{ "pdf_path": "...", "source_id": "..." }` (`source_id` defaults to `pdf_path`).
-
-| Step | What it does |
-|---|---|
-| `load-and-chunk` | `PDFReader().load_data(file=path)` → texts → `SentenceSplitter.split_text` → `RAGChunkAndSrc(chunks, source_id)` |
-| `embed-and-upsert` | `embed_texts(chunks)` → one deterministic `uuid5(source_id:i)` per chunk → payload `{source, text}` → `QdrantStorage.upsert` → `RAGUpsertResult(ingested=n)` |
-
-### 3.2 Query flow — event `rag/query_pdf_ai`
-
-Event data: `{ "question": "...", "top_k": 5 }`.
-
-| Step | What it does |
-|---|---|
-| `embed-and-search` | Embed the question → `QdrantStorage.search(vector, top_k)` → `RAGSearchResult(contexts, sources)` |
-| `llm-answer` | Build the prompt ("Use the following context to answer…") and call the chat model (`gpt-4o-mini`, `max_tokens=1024`, `temperature=0.2`, system prompt: answer only from the provided context) |
-| return | `{ answer, sources, num_contexts }` |
-
-### 3.3 Production controls (Inngest flow control)
-
-Added on `create_function`, for example:
-
-- `throttle=inngest.Throttle(count=2, period=datetime.timedelta(minutes=1))`
-- `rate_limit=inngest.RateLimit(limit=1, period=datetime.timedelta(hours=4), key="event.data.source_id")` — at most one ingest of the same PDF every 4 hours.
-- Also available: concurrency, priority, debounce, singleton.
-
-In production, set `is_production=True` and configure an event key and signing key (see the Inngest deployment docs).
+| **System** | RAG-application, version 0.1.0 |
+| **Scope** | Local, single-user prototype for question answering over PDFs |
+| **Related** | [interfaces.md](interfaces.md) · [configuration.md](configuration.md) · [ADRs](adr/README.md) |
 
 ---
 
-## 4. Installed packages
+## 1. Purpose and scope
 
-Direct dependencies from `pyproject.toml`. Versions are those installed in `.venv` (Python 3.12.16). All imports used by the app were checked and work.
+The system lets a user upload PDFs and ask questions about them in natural language. Answers must be **grounded**: produced only from passages retrieved from the uploaded documents, with sources and quoted evidence the user can check.
 
-| Package | Installed | Role in this project |
+**In scope:** PDF ingestion with page tracking, semantic retrieval, grounded answers with evidence, a web UI, observability of every workflow.
+
+**Out of scope (for now):** authentication and multi-tenancy, OCR of scanned PDFs, conversational memory across questions, deployment to production. See [known-issues.md](known-issues.md).
+
+---
+
+## 2. Requirements
+
+### 2.1 Functional
+
+| ID | Requirement | Implemented in |
 |---|---|---|
-| **fastapi** | 0.165.2 | Web framework for the backend API. Hosts the `/api/inngest` endpoint that the Inngest server calls to run our functions. Normal REST endpoints can live next to it. |
-| **uvicorn** | 0.56.0 | ASGI server that runs FastAPI: `uv run uvicorn rag_application.main:app --reload`. Its logger (`uvicorn`) is passed to the Inngest client. |
-| **inngest** | 0.5.20 | Orchestration and observability. Python SDK: `inngest.Inngest` client (`app_id="rag_app"`, `is_production=False`, `serializer=inngest.PydanticSerializer()`), `@client.create_function(fn_id=..., trigger=inngest.TriggerEvent(event=...))`, `ctx.step.run(...)` for retryable, traced steps, `ctx.step.ai.infer(...)` with `inngest.experimental.ai.openai.Adapter` for traced LLM calls, `client.send(inngest.Event(...))` from the UI. Gives retries, logs, run history, throttling and rate limiting. |
-| **llama-index-core** | 0.14.26 | LlamaIndex core. Here it is used only for `SentenceSplitter` (`llama_index.core.node_parser`), which turns long text into overlapping chunks before embedding. |
-| **llama-index-readers-file** | 0.8.0 | File readers for LlamaIndex. `PDFReader` (`llama_index.readers.file`) extracts text from PDFs (backed by `pypdf`). |
-| **openai** | 3.65.0 | OpenAI SDK. `client.embeddings.create(model="text-embedding-3-large", input=[...])` for vectors, and the chat model (`gpt-4o-mini`) for the final answer. Reads `OPENAI_API_KEY` from the environment automatically. |
-| **qdrant-client** | 1.20.0 | Client for the Qdrant vector database. `QdrantClient(url="http://localhost:6333", timeout=30)`, `collection_exists`, `create_collection(VectorParams(size=3072, distance=Distance.COSINE))`, `upsert(PointStruct(...))`, similarity search with `query_points` (see section 5). |
-| **python-dotenv** | 1.2.4 | `load_dotenv()` loads `OPENAI_API_KEY` (and optional `INNGEST_API_BASE`) from `.env`. |
-| **streamlit** | 1.68.0 | Pure-Python web UI: PDF upload, question box, `top_k` selector, answer and sources display. Run with `uv run streamlit run frontend/app.py`. |
+| F1 | Upload one or more PDFs from the browser and index them. | `ui/app.py` → `rag/ingest_pdf` |
+| F2 | Store, for each chunk, its text, source file and page number. | `backend/main.py` (`_upsert`) |
+| F3 | Re-ingesting the same file must not create duplicates. | Deterministic `uuid5` point IDs |
+| F4 | Answer a question using only the top-k retrieved passages, with k chosen by the user. | `rag/query_pdf_ai` |
+| F5 | Say so when the passages don't contain the answer. | Prompt in `backend/main.py` |
+| F6 | List the sources of each answer, with pages. | `RAGQueryResult.sources`, `citations` |
+| F7 | Show the exact sentences used as evidence, highlighted in the PDF. | Structured output + `ui/evidence.py` |
 
-Notable transitive packages: **pydantic** 2.14.4 (typed step inputs/outputs, via FastAPI and Inngest), **pypdf** 6.21.4 (PDF parsing under `PDFReader`), **httpx** 0.29.0 (HTTP client used by the OpenAI SDK and for polling Inngest).
+### 2.2 Quality attributes
 
-### 4.1 External tools (not Python packages)
-
-| Tool | Why | How |
-|---|---|---|
-| **uv** | Project and dependency manager (`uv init`, `uv add`, `uv run`). | `uv sync` |
-| **Docker** (Docker Desktop) | Runs Qdrant locally. | `docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant` |
-| **Node.js / npx** | Runs the Inngest dev server and dashboard on `http://localhost:8288`. | `npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery` |
-| **OpenAI account** | API key with billing enabled (`platform.openai.com/api-keys`). | Put it in `.env` |
+| Attribute | How the architecture addresses it |
+|---|---|
+| **Reliability** | Each workflow step is an Inngest step: failures are retried per step, and completed steps are not re-run. |
+| **Observability** | Each run is traced in the Inngest dashboard: event, step inputs and outputs, the LLM request and response, timings, errors. |
+| **Trustworthiness** | The model is instructed to use only the provided passages and must return verbatim quotes, which the UI locates in the PDF. Quotes that can't be found are reported. |
+| **Idempotency** | Point IDs are derived from `source_id` and chunk index, so re-ingestion overwrites. |
+| **Modifiability** | Backend and UI are separate subpackages that share only `config.py` and the event contracts. Qdrant access is wrapped in one class. |
+| **Cost control** | Small chat model (`gpt-4o-mini`), bounded `max_tokens`, top-k chosen by the user. |
 
 ---
 
-## 6. Running locally (four processes)
+## 3. System context
 
-```bash
-uv sync                                   # 1. install dependencies
-echo "OPENAI_API_KEY=sk-..." > .env       #    configure secrets
-docker run -d --name qdrantRagDb -p 6333:6333 \
-  -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant      # 2. vector DB
-uv run uvicorn rag_application.main:app --reload   # 3. API on :8000
-npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery   # 4. Inngest on :8288
-uv run streamlit run frontend/app.py      # 5. UI
+```
+                    ┌──────────────┐
+                    │     User     │  browser
+                    └──────┬───────┘
+                           │ upload PDFs, ask questions, inspect evidence
+                           ▼
+              ┌──────────────────────────┐
+              │      RAG-application     │  (runs on one machine)
+              └──────┬────────────┬──────┘
+         embeddings, │            │ npx inngest-cli (dev server, local)
+         chat model  ▼            ▼
+              ┌────────────┐  ┌──────────────────────┐
+              │ OpenAI API │  │ Docker: qdrant/qdrant │
+              └────────────┘  └──────────────────────┘
 ```
 
-Functions can also be invoked by hand from the Inngest dashboard (`Functions → Invoke`) without the UI.
+OpenAI is the only remote dependency. Everything else runs locally.
+
+---
+
+## 4. Containers (runtime processes)
+
+```
+┌──────────────────────┐ (1) send event  ┌──────────────────────┐ (2) POST /api/inngest ┌──────────────────────────────┐
+│ Streamlit UI  :8501  │ ──────────────▶ │ Inngest dev server   │ ────────────────────▶ │ FastAPI app (uvicorn) :8000  │
+│ rag_application.ui   │                 │ :8288                │ ◀──────────────────── │ rag_application.backend      │
+│                      │ ◀────────────── │ queue, scheduler,    │   (3) step results    │  ├─ RAG: Ingest PDF          │
+│                      │ (4) GET runs    │ state, dashboard     │                       │  └─ RAG: Query PDF           │
+└──────────┬───────────┘                 └──────────┬───────────┘                       └──────┬──────────────┬────────┘
+           │ reads PDFs                             │ step.ai.infer                            │ embeddings   │ upsert / search
+           ▼                                        ▼                                          ▼              ▼
+     uploads/ (disk) ◀──── backend reads pdf_path   OpenAI chat API                       OpenAI API     Qdrant :6333 (Docker)
+                                                    (gpt-4o-mini)                                        collection "docs"
+                                                                                                         → ./qdrant_storage
+```
+
+| Process | Technology | Port | Responsibility |
+|---|---|---|---|
+| Streamlit UI | Streamlit 1.68 | 8501 | Upload, chat, source preview with highlighted evidence. Sends events and polls run results. |
+| Inngest dev server | `inngest-cli` (Node) | 8288 | Receives events, invokes functions, stores step state, retries, runs the LLM call for `step.ai.infer`, dashboard. |
+| FastAPI app | FastAPI + uvicorn | 8000 | Hosts the two Inngest functions at `/api/inngest`. No other endpoints. |
+| Qdrant | Docker `qdrant/qdrant` | 6333 | Vector storage and cosine similarity search. |
+
+**Communication rule:** the UI never calls the FastAPI app. All work goes through Inngest events, and results are read from the Inngest REST API (`GET /v1/events/{event_id}/runs`). See [ADR-0006](adr/0006-ui-talks-to-backend-through-inngest.md).
+
+**Shared filesystem:** the UI saves uploads to `uploads/` and sends the **absolute path** in the event. The backend opens that path, so both must run on the same machine (see [known-issues.md](known-issues.md)).
+
+---
+
+## 5. Components (code)
+
+```
+src/rag_application/
+├── config.py               shared settings
+├── backend/
+│   ├── main.py             FastAPI app, Inngest client, functions, answer JSON schema
+│   ├── data_loader.py      load_and_chunk_pdf(), embed_texts()
+│   ├── vector_db.py        QdrantStorage
+│   └── custom_types.py     Pydantic models exchanged between steps
+└── ui/
+    ├── app.py              Streamlit page
+    ├── rag_client.py       Inngest transport (send + poll)
+    └── evidence.py         locate and render quotes in a PDF
+```
+
+| Module | Responsibility | Depends on |
+|---|---|---|
+| `config.py` | Single source of settings; loads `.env`. | `python-dotenv` |
+| `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, the `ANSWER_FORMAT` JSON schema, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
+| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `embed_texts(texts)`: one OpenAI embeddings request. | `llama-index`, `openai` |
+| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine), `upsert(ids, vectors, payloads)`, `search(vector, top_k) → {contexts, sources, citations}`. | `qdrant-client` |
+| `backend/custom_types.py` | `RAGChunkAndSrc`, `RAGUpsertResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
+| `ui/app.py` | Backend health check, sidebar (upload, ingest, top-k, clear chat), chat history in `st.session_state`, sources list and evidence dialog. | `rag_client`, `evidence`, `streamlit` |
+| `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_id)`, `ask(question, top_k)`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
+| `ui/evidence.py` | `find_evidence(path, [(page, text)]) → Evidence`: fuzzy word-level matching of quotes against PyMuPDF words, highlight annotations, zoomed crops and full-page PNGs. No Streamlit code. | `pymupdf` |
+
+Dependency rule: `backend` and `ui` never import each other ([ADR-0009](adr/0009-single-package-src-layout.md)).
+
+---
+
+## 6. Runtime flows
+
+### 6.1 Ingest: event `rag/ingest_pdf`
+
+```
+User        UI (app.py)          rag_client       Inngest        backend: RAG: Ingest PDF             OpenAI   Qdrant
+ │ choose PDFs, Ingest │              │               │                    │                             │        │
+ │────────────────────▶│ save to uploads/<name>       │                    │                             │        │
+ │                     │─ ingest_pdf ▶│── send event ▶│── invoke ─────────▶│ step load-and-chunk         │        │
+ │                     │              │               │◀── RAGChunkAndSrc ─│  PDFReader → per page split │        │
+ │                     │              │               │── invoke ─────────▶│ step embed-and-upsert       │        │
+ │                     │              │               │                    │── embeddings(chunks) ──────▶│        │
+ │                     │              │               │                    │── upsert(ids, vecs, payloads) ──────▶│
+ │                     │              │◀─ poll runs ──│◀── {"ingested": n}─│                             │        │
+ │◀── "name · n chunks"│◀──── n ──────│               │                    │                             │        │
+```
+
+| Step | Input | Output | Notes |
+|---|---|---|---|
+| `load-and-chunk` | `pdf_path`, `source_id` (defaults to `pdf_path`) | `RAGChunkAndSrc(chunks, pages, source_id)` | Pages without text are skipped. |
+| `embed-and-upsert` | `RAGChunkAndSrc` | `RAGUpsertResult(ingested=n)` | Point ID = `uuid5(NAMESPACE_URL, f"{source_id}:{i}")`; payload `{source, page, text}`. |
+
+The UI uses the **file name** as `source_id`, so the same name always maps to the same points ([ADR-0004](adr/0004-deterministic-point-ids.md)).
+
+### 6.2 Query: event `rag/query_pdf_ai`
+
+```
+User   UI          rag_client    Inngest          backend: RAG: Query PDF                    OpenAI          Qdrant
+ │ question │           │            │                    │                                     │               │
+ │─────────▶│── ask ───▶│─ send ────▶│── invoke ─────────▶│ step embed-and-search               │               │
+ │          │           │            │                    │── embed(question) ─────────────────▶│               │
+ │          │           │            │                    │── query_points(vector, top_k) ─────────────────────▶│
+ │          │           │            │◀── RAGSearchResult─│                                     │               │
+ │          │           │            │◀── step.ai.infer ──│ build numbered prompt               │               │
+ │          │           │            │── chat completion (gpt-4o-mini, JSON schema) ───────────▶│               │
+ │          │           │            │── result ─────────▶│ parse JSON, attach quotes           │               │
+ │          │           │◀─ poll ────│◀── RAGQueryResult ─│                                     │               │
+ │◀ answer + sources ───│            │                    │                                     │               │
+ │ click a source → evidence.find_evidence(PDF, quotes) → highlighted crops (no backend call)   │               │
+```
+
+1. **`embed-and-search`:** the question is embedded with the same model used at ingest, and Qdrant returns the `top_k` nearest chunks as `RAGSearchResult`.
+2. **Prompt:** the passages are numbered `[1] (source, page N)`; the model must answer only from them and return, for each sentence it relied on, the passage number and a verbatim quote.
+3. **`llm-answer`:** `ctx.step.ai.infer` with the OpenAI adapter, `gpt-4o-mini`, `max_tokens=1024`, `temperature=0.2`, `response_format=ANSWER_FORMAT` (strict JSON schema) ([ADR-0007](adr/0007-structured-answer-with-evidence.md)). The Inngest server sends the request, so it appears in the trace with its prompt, response and token usage.
+4. **Post-processing:** the JSON is parsed (if parsing fails, the raw text becomes the answer and evidence is empty), and each quote is attached to its passage's `RAGCitation.quotes`. Invalid passage numbers are ignored.
+5. **Evidence rendering** happens only in the UI, when the user opens a source ([ADR-0008](adr/0008-evidence-highlighting-in-the-ui.md)).
+
+---
+
+## 7. Data model
+
+### 7.1 Qdrant
+
+| Property | Value |
+|---|---|
+| Collection | `docs` (configurable) |
+| Vector | 3072 floats, `text-embedding-3-large` |
+| Distance | Cosine |
+| Point ID | `uuid5(NAMESPACE_URL, "<source_id>:<chunk index>")` |
+| Payload | `{"source": str, "page": int, "text": str}` |
+
+Points ingested before page numbers were added have no `page`; the code treats it as `None` everywhere.
+
+### 7.2 Data on disk
+
+| Path | Content | Written by | Git |
+|---|---|---|---|
+| `qdrant_storage/` | Qdrant collections | Qdrant container (volume) | ignored |
+| `uploads/` | Uploaded PDFs, by file name | UI | ignored |
+| `.env` | `OPENAI_API_KEY` and optional overrides | User | ignored |
+
+Messages and the list of documents ingested in the session live in Streamlit's `session_state` and are lost when the browser tab is closed.
+
+Full schemas: [interfaces.md](interfaces.md).
+
+---
+
+## 8. Cross-cutting concerns
+
+| Concern | Current approach |
+|---|---|
+| **Configuration** | `config.py` with defaults and environment overrides; secrets in `.env` ([configuration.md](configuration.md)). |
+| **Error handling** | Exceptions inside a step make Inngest retry it. The UI shows failed or timed-out runs as errors with a link to the dashboard. Unparseable LLM output degrades to a plain answer. |
+| **Logging** | Inngest SDK logs go to the uvicorn logger; run-level history is in the Inngest dashboard. |
+| **Security** | Local only, dev mode, no authentication, no Inngest signing key. The OpenAI key stays in `.env`. Not ready to be exposed on a network. |
+| **Performance** | One embeddings request per PDF, one per question; Qdrant search is a single request. Evidence rendering is cached per file, modification time and set of quotes (`st.cache_data`). |
+| **Flow control** | Supported by Inngest (throttle, rate limit, concurrency) but **not configured yet** ([known-issues.md](known-issues.md)). |
+
+---
+
+## 9. Deployment
+
+Development only: four processes on one machine, started as described in the [README](../README.md#7-running-the-application). A production deployment would need `is_production=True` with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`, a hosted Qdrant, shared object storage for PDFs instead of a local path, and authentication in front of the UI.
+
+---
+
+## 10. Design decisions
+
+Recorded in [adr/](adr/README.md):
+
+| ADR | Decision |
+|---|---|
+| [0001](adr/0001-inngest-for-orchestration.md) | Inngest orchestrates the workflows |
+| [0002](adr/0002-qdrant-as-vector-store.md) | Qdrant in Docker as the vector store |
+| [0003](adr/0003-openai-models.md) | OpenAI `text-embedding-3-large` and `gpt-4o-mini` |
+| [0004](adr/0004-deterministic-point-ids.md) | Deterministic point IDs for idempotent ingestion |
+| [0005](adr/0005-page-aware-chunking.md) | Chunk page by page and store the page number |
+| [0006](adr/0006-ui-talks-to-backend-through-inngest.md) | The UI talks to the backend only through Inngest |
+| [0007](adr/0007-structured-answer-with-evidence.md) | Structured JSON answer with verbatim evidence |
+| [0008](adr/0008-evidence-highlighting-in-the-ui.md) | Locate and highlight evidence in the UI with PyMuPDF |
+| [0009](adr/0009-single-package-src-layout.md) | One `src/` package with `backend` and `ui` subpackages |

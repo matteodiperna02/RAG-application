@@ -1,0 +1,69 @@
+# Configuration
+
+All settings live in [src/rag_application/config.py](../src/rag_application/config.py). Some can be overridden with environment variables; the rest are constants you change in that file.
+
+`config.py` calls `load_dotenv()`, so every variable can also be set in the `.env` file at the project root. `.env` is git-ignored: never commit it.
+
+---
+
+## 1. Environment variables
+
+| Variable | Required | Default | Used by | Description |
+|---|---|---|---|---|
+| `OPENAI_API_KEY` | **yes** | — | backend | OpenAI key for embeddings (read by the `openai` SDK) and for the chat model (passed to the Inngest OpenAI adapter). |
+| `QDRANT_URL` | no | `http://localhost:6333` | backend | Qdrant server URL. |
+| `QDRANT_COLLECTION` | no | `docs` | backend | Collection holding the chunks. |
+| `INNGEST_DEV_URL` | no | `http://127.0.0.1:8288` | UI | Inngest dev server, for the health check and for polling run results. |
+| `RAG_UPLOADS_DIR` | no | `uploads` | UI | Folder where uploaded PDFs are saved. Relative paths are resolved from the folder Streamlit is started in. |
+
+Minimal `.env`:
+
+```dotenv
+OPENAI_API_KEY=sk-...
+```
+
+The Inngest SDK reads its own variables too (for example `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` and `INNGEST_DEV`). None is needed in dev mode.
+
+---
+
+## 2. Constants in `config.py`
+
+| Constant | Value | Notes |
+|---|---|---|
+| `INNGEST_APP_ID` | `"rag_app"` | Shared by the backend and the UI client. |
+| `EMBED_MODEL` | `"text-embedding-3-large"` | Changing it requires re-ingesting every document. |
+| `EMBED_DIM` | `3072` | Must match `EMBED_MODEL` and the existing collection. A different size needs a new collection (delete `docs`, or set `QDRANT_COLLECTION`). |
+| `LLM_MODEL` | `"gpt-4o-mini"` | Must support structured outputs (`json_schema`). |
+| `LLM_MAX_TOKENS` | `1024` | Maximum length of the answer JSON. |
+| `LLM_TEMPERATURE` | `0.2` | Low, so answers stay close to the passages. |
+| `CHUNK_SIZE` | `1000` | **Tokens** per chunk (`SentenceSplitter`), not characters. |
+| `CHUNK_OVERLAP` | `200` | Tokens shared by consecutive chunks. Takes effect for documents ingested afterwards. |
+| `DEFAULT_TOP_K` | `5` | Default passages per question, for the event and the UI slider. |
+
+---
+
+## 3. Other settings
+
+| Setting | Where | Value | Notes |
+|---|---|---|---|
+| Qdrant client timeout | `backend/vector_db.py` | 30 s | |
+| System prompt and instructions | `backend/main.py` | — | "You answer questions using only the provided context." plus evidence rules. |
+| Answer JSON schema | `backend/main.py` (`ANSWER_FORMAT`) | — | See [interfaces.md § 3.4](interfaces.md#34-llm-response-schema-answer_format). |
+| Ingest / query timeout | `ui/rag_client.py` | 300 s / 120 s | How long the UI waits for a run. |
+| Poll interval | `ui/rag_client.py` | 0.5 s | |
+| Top-k slider range | `ui/app.py` | 1–20 | |
+| Evidence matching | `ui/evidence.py` | `MIN_RUN=4`, `MIN_COVERAGE=0.3` | Minimum run of consecutive matching words; minimum share of a quote's words found on a page. |
+| Evidence rendering | `ui/evidence.py` | `ZOOM_SCALE=2.5`, `PAGE_SCALE=1.5`, `MARGIN=30` | Crop and page render scales; points of context around a crop. |
+| Upload size limit | `.streamlit/config.toml` | 50 MB per file | `[server] maxUploadSize` |
+| Usage statistics | `.streamlit/config.toml` | off | `[browser] gatherUsageStats = false` |
+
+---
+
+## 4. Ports
+
+| Port | Service | Change it with |
+|---|---|---|
+| 8000 | FastAPI / uvicorn | `uvicorn ... --port N`, and the `-u` URL of the Inngest dev server |
+| 8288 | Inngest dev server | `inngest-cli dev --port N`, plus `INNGEST_DEV_URL` (UI polling) and `INNGEST_BASE_URL` (read by the Inngest SDK to send events) |
+| 8501 | Streamlit | `streamlit run ... --server.port N` |
+| 6333 | Qdrant | `docker run -p N:6333 ...`, and `QDRANT_URL` |

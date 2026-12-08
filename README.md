@@ -1,134 +1,335 @@
 # RAG-application
-A standard RAG (Retrieval-Augmented Generation) application, built to understand how RAG works and how it can be useful in business cases.
 
-You upload PDFs, then ask questions about them. Answers come from an OpenAI model that may only use passages retrieved from your documents, and each answer lists its sources.
+A Retrieval-Augmented Generation (RAG) application for PDFs, built to learn how RAG works and how it can be used in business cases.
 
-## How it works
-1. **Ingest:** PDF → text (LlamaIndex `PDFReader`) → chunks of 1000 characters with 200 overlap (`SentenceSplitter`) → OpenAI embeddings (`text-embedding-3-large`, 3072 dims) → stored in Qdrant.
-2. **Query:** question → embedding → top-k most similar chunks from Qdrant → `gpt-4o-mini` answers using only that context → answer + sources.
+You upload PDFs and ask questions about them in a chat. An OpenAI model answers **using only passages retrieved from your documents**. Each answer lists its sources, and you can open each source PDF to see the sentences the model quoted, highlighted on the page.
 
-Both workflows are Inngest functions served by a FastAPI app. Inngest adds retries, step-level tracing, throttling and rate limiting. A Streamlit UI sends events to Inngest.
+> **Status:** working local prototype (version `0.1.0`). It runs on a single machine in development mode. See [docs/known-issues.md](docs/known-issues.md) for current limitations.
 
-Full details: [docs/architecture.md](docs/architecture.md).
+---
 
-## Tech stack
-| Package | Purpose |
+## Contents
+
+1. [Features](#1-features)
+2. [How it works](#2-how-it-works)
+3. [Tech stack](#3-tech-stack)
+4. [Project structure](#4-project-structure)
+5. [Prerequisites](#5-prerequisites)
+6. [Installation (one time)](#6-installation-one-time)
+7. [Running the application](#7-running-the-application)
+8. [Using the application](#8-using-the-application)
+9. [Verifying each component](#9-verifying-each-component)
+10. [Stopping and cleaning up](#10-stopping-and-cleaning-up)
+11. [Demo](#11-demo)
+12. [Documentation](#12-documentation)
+13. [Sources](#13-sources)
+
+---
+
+## 1. Features
+
+| Feature | Details |
 |---|---|
-| `fastapi` | Backend API; exposes `/api/inngest` for the Inngest server |
-| `uvicorn` | ASGI server that runs the FastAPI app |
-| `inngest` | Orchestration: event-triggered functions, retries, observability, throttling/rate limiting |
-| `llama-index-core` | Text chunking (`SentenceSplitter`) |
-| `llama-index-readers-file` | PDF loading (`PDFReader`) |
-| `openai` | Embeddings and chat completions |
-| `qdrant-client` | Client for the Qdrant vector database |
-| `python-dotenv` | Loads `OPENAI_API_KEY` from `.env` |
-| `streamlit` | Python web UI for uploading PDFs and asking questions |
+| **PDF ingestion** | Upload one or more PDFs from the browser. Each one is split into chunks, embedded and stored in a vector database, with the page number of every chunk. |
+| **Grounded answers** | Questions are answered by `gpt-4o-mini` using only the top-k most similar passages (k is adjustable from 1 to 20). If the passages don't contain the answer, the model says so. |
+| **Sources and evidence** | Each answer lists the source files and pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. |
+| **Idempotent re-ingestion** | Re-uploading the same file overwrites its chunks instead of duplicating them. |
+| **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
 
-External tools: [uv](https://docs.astral.sh/uv/), Docker (to run Qdrant), Node.js/npx (to run the Inngest dev server), and an OpenAI API key.
+---
 
-## Quick start
+## 2. How it works
+
+```
+ INGEST   PDF ──▶ text per page ──▶ chunks (≤1000 tokens, 200 overlap) ──▶ OpenAI embeddings ──▶ Qdrant
+          (PDFReader)               (SentenceSplitter)                     (text-embedding-3-large, 3072 dims)
+
+ QUERY    question ──▶ embedding ──▶ top-k similar chunks ──▶ gpt-4o-mini (JSON: answer + quotes) ──▶ answer + sources
+                                     (Qdrant, cosine)                                                    + highlighted evidence
+```
+
+The system runs as four local processes:
+
+```
+┌───────────────────┐ 1. send event ┌───────────────────┐ 2. run function ┌────────────────────┐
+│ Streamlit UI      │ ────────────▶ │ Inngest dev server│ ──────────────▶ │ FastAPI app        │
+│ rag_application.ui│ ◀──────────── │ :8288 (dashboard) │ ◀────────────── │ :8000 /api/inngest │
+│ :8501             │ 4. poll result└───────────────────┘ 3. step results└──────┬──────────┬──┘
+└───────────────────┘                                                         │          │
+                                                                       OpenAI API   Qdrant :6333
+                                                                                    (Docker)
+```
+
+The UI never calls the API directly: it sends **events** (`rag/ingest_pdf`, `rag/query_pdf_ai`) to Inngest, which runs the matching function in the FastAPI app, and then reads the run's output back. Full details: [docs/architecture.md](docs/architecture.md).
+
+---
+
+## 3. Tech stack
+
+| Package | Version | Purpose |
+|---|---|---|
+| `fastapi` | 0.165.2 | Backend app; exposes `/api/inngest` for the Inngest server |
+| `uvicorn` | 0.56.0 | ASGI server that runs the FastAPI app |
+| `inngest` | 0.5.20 | Orchestration: event-triggered functions, steps, retries, tracing, traced LLM calls |
+| `llama-index-core` | 0.14.26 | Text chunking (`SentenceSplitter`) |
+| `llama-index-readers-file` | 0.8.0 | PDF text extraction (`PDFReader`, based on `pypdf`) |
+| `openai` | 3.65.0 | Embeddings (`text-embedding-3-large`) |
+| `qdrant-client` | 1.20.0 | Client for the Qdrant vector database |
+| `python-dotenv` | 1.2.4 | Loads `OPENAI_API_KEY` from `.env` |
+| `streamlit[pdf]` | 1.68.0 | Web UI, including the embedded PDF viewer |
+| `pymupdf` | 2.2 | Locates and highlights evidence inside the PDF in the UI |
+| `requests` | 2.34.2 | UI polling of the Inngest REST API |
+
+The chat model `gpt-4o-mini` is called through Inngest's `step.ai.infer` with the OpenAI adapter. Python 3.12 is pinned in `.python-version`.
+
+**External tools:** [uv](https://docs.astral.sh/uv/), [Docker Desktop](https://www.docker.com/products/docker-desktop/) (runs Qdrant), [Node.js](https://nodejs.org/) with `npx` (runs the Inngest dev server), and an [OpenAI API key](https://platform.openai.com/api-keys) with billing enabled.
+
+---
+
+## 4. Project structure
+
+```
+RAG-application/
+├── src/rag_application/            # Python package, installed in editable mode by `uv sync`
+│   ├── config.py                   #   Shared settings: models, chunking, Qdrant, Inngest, uploads
+│   ├── backend/                    #   Server side, run by uvicorn
+│   │   ├── main.py                 #     FastAPI app, Inngest client, the two Inngest functions
+│   │   ├── data_loader.py          #     PDF → chunks with page numbers; OpenAI embeddings
+│   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, search
+│   │   └── custom_types.py         #     Pydantic models passed between steps
+│   └── ui/                         #   Client side, run by Streamlit
+│       ├── app.py                  #     Sidebar, chat, source preview dialog
+│       ├── rag_client.py           #     Sends Inngest events and polls run results
+│       └── evidence.py             #     Finds and highlights quotes in a PDF (PyMuPDF)
+├── .streamlit/config.toml          # Streamlit settings (50 MB upload limit, no telemetry)
+├── docs/                           # Project documentation (see docs/README.md)
+│   └── images/demo/                #   Demo screenshots
+├── CHANGELOG.md                    # Version history
+├── pyproject.toml / uv.lock        # Package metadata and locked dependencies
+├── .python-version                 # Python 3.12
+├── .env                            # OPENAI_API_KEY (create it; never commit it)
+├── qdrant_storage/                 # Qdrant data, written by Docker (git-ignored)
+└── uploads/                        # PDFs uploaded through the UI (git-ignored)
+```
+
+`backend` and `ui` never import each other: they only share `config.py` and talk through Inngest events. Why this layout: [ADR-0009](docs/adr/0009-single-package-src-layout.md).
+
+---
+
+## 5. Prerequisites
+
+Install these once. The commands are for macOS; on Linux and Windows use the equivalent installers.
+
+| Tool | Install | Check |
+|---|---|---|
+| uv | `curl -LsSf https://astral.sh/uv/install.sh \| sh` | `uv --version` |
+| Docker Desktop | Download from docker.com, open it and wait for the engine to start | `docker info` (no "Cannot connect" error) |
+| Node.js (for `npx`) | `brew install node` or the installer from nodejs.org | `npx --version` |
+| OpenAI API key | https://platform.openai.com/api-keys | Starts with `sk-` |
+
+Python itself doesn't need to be installed by hand: `uv` downloads Python 3.12 if it's missing.
+
+---
+
+## 6. Installation (one time)
+
+Run every command from the project root.
+
+### Step 1: Get the code
+
+```bash
+git clone <repository-url> RAG-application
+cd RAG-application
+```
+
+### Step 2: Install the Python dependencies
+
 ```bash
 uv sync
+```
+
+This creates `.venv/` and installs the dependencies plus the `rag_application` package from `src/`.
+
+### Step 3: Configure the OpenAI key
+
+```bash
 echo "OPENAI_API_KEY=sk-..." > .env
-
-# Qdrant vector DB on :6333 (first time; afterwards: docker start qdrantRagDb)
-mkdir -p qdrant_storage
-docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
-
-# each in its own terminal
-uv run uvicorn rag_application.main:app --reload                                # API on :8000
-npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery  # Inngest dashboard on :8288
-uv run streamlit run frontend/app.py                                            # UI
 ```
 
-## Running the dev servers (current state)
-At this stage you need the Qdrant container, the FastAPI app and the Inngest dev server. Run each command from the project root.
+`.env` is git-ignored. Both the embeddings and the LLM call read the key from it. Optional overrides (Qdrant URL, collection, Inngest URL, uploads folder) go in the same file; all settings are listed in [docs/configuration.md](docs/configuration.md).
 
-**Qdrant vector database (port 6333, Docker)**
+### Step 4: Create the Qdrant container
 
-We don't build our own image: we use the official `qdrant/qdrant` image from Docker Hub and create one container from it, named `qdrantRagDb`. Full explanation in [docs/technologies/docker.md](docs/technologies/docker.md).
+Docker Desktop must be running.
 
-*0. Prerequisites (once)*
 ```bash
-# Docker Desktop must be open and the engine running
-docker --version     # if "command not found": open a new terminal, or run: source ~/.zprofile
-docker info          # if "Cannot connect to the Docker daemon": Docker Desktop is not running
-```
-
-*1. Download the image (once)*
-```bash
-docker pull qdrant/qdrant          # download the latest official Qdrant image
-docker images qdrant/qdrant        # check it is there
-```
-Optional: `docker run` also downloads the image automatically if it's missing.
-
-*2. Create and start the container (once)*
-```bash
-mkdir -p qdrant_storage            # folder in the project root where Qdrant saves its data
-docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
-```
-- `-d` runs the container in the background; `--name qdrantRagDb` is its name in Docker Desktop.
-- `-p 6333:6333` exposes Qdrant's HTTP port, so the code reaches it at `http://localhost:6333`.
-- `-v "./qdrant_storage:/qdrant/storage"` saves the database in the project's `qdrant_storage/` folder, so data survives container restarts and deletions.
-- `qdrant/qdrant` is the image the container is created from.
-
-*3. Check that it runs*
-```bash
-docker ps                          # qdrantRagDb  Up ...  0.0.0.0:6333->6333/tcp
-curl http://localhost:6333         # JSON with "title":"qdrant - vector search engine"
-```
-Qdrant dashboard: http://localhost:6333/dashboard
-
-*4. Everyday use (after the container exists)*
-```bash
-docker start qdrantRagDb           # start it (e.g. after a reboot)
-docker stop qdrantRagDb            # stop it
-docker restart qdrantRagDb         # stop + start
-docker logs -f qdrantRagDb         # follow its logs (Ctrl+C to exit)
-docker ps -a                       # list all containers, including stopped ones
-```
-Don't run `docker run` again: it fails with `Conflict. The container name "/qdrantRagDb" is already in use`. Use `docker start` instead.
-
-*5. Recreate the container (wrong ports/volume, or to update Qdrant)*
-```bash
-docker rm -f qdrantRagDb           # delete the container (data in ./qdrant_storage is kept)
-docker pull qdrant/qdrant          # optional: get the newest image
+docker pull qdrant/qdrant           # download the official Qdrant image
+mkdir -p qdrant_storage             # folder where Qdrant saves its data
 docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
 ```
 
-*6. Clean up*
+| Part | Meaning |
+|---|---|
+| `-d` | Run in the background. |
+| `--name qdrantRagDb` | Container name, shown in Docker Desktop and used by `docker start/stop`. |
+| `-p 6333:6333` | Publish Qdrant's HTTP port, so the code reaches it at `http://localhost:6333`. |
+| `-v "./qdrant_storage:/qdrant/storage"` | Store the database in the project's `qdrant_storage/` folder, so data survives container restarts and deletions. |
+
+You create the container **only once**. Running `docker run` again fails with `Conflict. The container name "/qdrantRagDb" is already in use`; from now on use `docker start qdrantRagDb`. To create it from the Docker Desktop UI instead, see [docs/technologies/docker.md § 4.1](docs/technologies/docker.md#41-method-a-from-docker-desktop-no-terminal).
+
+### Step 5: Check the installation
+
 ```bash
-docker inspect qdrantRagDb --format '{{json .Mounts}}'   # see which folder/volume the container uses
-docker volume ls                   # list Docker-managed volumes
-docker volume rm qdrant_storage    # delete a named volume created by mistake (not the project folder)
-docker rmi qdrant/qdrant           # delete the image (remove the container first)
-rm -rf qdrant_storage/*            # wipe all Qdrant data (irreversible)
+docker ps                           # qdrantRagDb  Up ...  0.0.0.0:6333->6333/tcp
+curl http://localhost:6333          # JSON with "title":"qdrant - vector search engine"
+uv run python -c "import rag_application.backend.main; print('backend imports OK')"
 ```
 
-**Terminal 1: FastAPI app (port 8000)**
-```bash
-uv run uvicorn rag_application.main:app --reload
-```
-- `rag_application.main:app` is the `app` object in [src/rag_application/main.py](src/rag_application/main.py). `uv sync` installs the package from `src/`, so the module path starts at `rag_application`, not `src`.
-- `--reload` restarts the server whenever a file changes.
-- Check: `curl http://127.0.0.1:8000/api/inngest` should return JSON with `"function_count": 1`.
+---
 
-**Terminal 2: Inngest dev server (dashboard on port 8288)**
+## 7. Running the application
+
+Start the four parts **in this order**, each in its own terminal, from the project root.
+
+### Terminal 0: Qdrant (port 6333)
+
+```bash
+docker start qdrantRagDb            # if it isn't running already (check with: docker ps)
+```
+
+### Terminal 1: FastAPI backend (port 8000)
+
+```bash
+uv run uvicorn rag_application.backend.main:app --reload
+```
+
+- `rag_application.backend.main:app` is the `app` object in [src/rag_application/backend/main.py](src/rag_application/backend/main.py).
+- `--reload` restarts the server when a source file changes.
+- Wait for `Application startup complete.`
+
+### Terminal 2: Inngest dev server (port 8288)
+
 ```bash
 npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
 ```
-- `-u` is the URL of your app's Inngest endpoint. It **must end in `/api/inngest`**. If you pass only `http://127.0.0.1:8000`, the dashboard opens but the app shows `url_not_found` and no functions.
-- `--no-discovery` stops the dev server from scanning other ports for apps, so it only uses the URL above.
-- Open http://localhost:8288 → **Apps** should list `rag_app` as synced, and **Functions** should list `RAG: Ingest PDF`.
 
-**Test it:** in the dashboard, open the function → **Invoke** (or send an event named `rag/ingest_pdf` from the **Events** tab). The run should appear in **Runs** with output `{"hello": "world"}`.
+- `-u` is the app's Inngest endpoint. It **must end in `/api/inngest`**, or the dashboard shows `url_not_found` and no functions.
+- `--no-discovery` stops the dev server from scanning other ports, so it uses only the URL above.
+- Open http://localhost:8288 → **Apps** shows `rag_app` as synced; **Functions** lists `RAG: Ingest PDF` and `RAG: Query PDF`.
 
-## Documentation
-- [docs/architecture.md](docs/architecture.md): architecture, data flows, installed packages and known issues
-- [docs/technologies/inngest.md](docs/technologies/inngest.md): what Inngest is, how `main.py` uses it, how to run and test it, troubleshooting
-- [docs/technologies/docker.md](docs/technologies/docker.md): what Docker is, how to create the Qdrant container from Docker Desktop or the terminal
-- [docs/technologies/qdrant.md](docs/technologies/qdrant.md): what Qdrant is, the `QdrantStorage` class, how to test it
-- [docs/transcription.md](docs/transcription.md): transcript of the reference video
+### Terminal 3: Streamlit UI (port 8501)
 
-## Consulted Sources
-- Video: https://www.youtube.com/watch?v=AUQJ9eeP-Ls ("How to Build a Production-Ready RAG AI Agent in Python", Tech With Tim)
+```bash
+uv run streamlit run src/rag_application/ui/app.py
+```
+
+Run it from the project root: Streamlit reads `.streamlit/config.toml` from the current folder, and `uploads/` is created there.
+
+The browser opens at http://localhost:8501. If the page shows *"Can't reach the Inngest dev server"*, Terminal 2 isn't running: start it and reload the page.
+
+### Summary of the local URLs
+
+| URL | What |
+|---|---|
+| http://localhost:8501 | The application (Streamlit UI) |
+| http://localhost:8288 | Inngest dashboard: runs, traces, events, manual invokes |
+| http://localhost:6333/dashboard | Qdrant dashboard: collection `docs` and its points |
+| http://127.0.0.1:8000/api/inngest | Backend endpoint used by Inngest (JSON health information) |
+
+---
+
+## 8. Using the application
+
+1. **Add documents.** In the sidebar, under **Documents**, choose one or more PDFs (up to 50 MB each) and click **Ingest**. A status box shows the progress; when it's done, each file is listed with the number of chunks stored. The files are saved in `uploads/`.
+2. **Set the retrieval depth (optional).** **Settings → Passages to retrieve** sets how many chunks are sent to the model (default 5). More passages give more context but are slower and cost more.
+3. **Ask a question** in the chat box at the bottom. The answer appears with a **Sources** line: file name and pages, files the model quoted first.
+4. **Check the evidence.** Click a source to open a preview:
+   - one tab per page holding evidence, with each quoted sentence highlighted and zoomed in (and the full page under **Show the full page**);
+   - a **Whole document** tab with the embedded PDF viewer;
+   - a **Download PDF** button.
+
+   If the model didn't quote that file, the retrieved passages are highlighted instead and the source is marked *"retrieved, not quoted"*.
+5. **Clear chat** in the sidebar starts a new conversation. Documents stay in Qdrant: they remain searchable after restarts, even though the sidebar only lists the files ingested in the current session.
+
+Each question is answered independently: the model doesn't see earlier messages of the chat.
+
+### Using it without the UI
+
+You can trigger both functions from the Inngest dashboard (**Functions → Invoke**, or **Events → Send event**):
+
+```json
+{ "name": "rag/ingest_pdf",   "data": { "pdf_path": "/absolute/path/to/file.pdf", "source_id": "file.pdf" } }
+{ "name": "rag/query_pdf_ai", "data": { "question": "What is this document about?", "top_k": 5 } }
+```
+
+The run output appears under **Runs**. Full event and output schemas: [docs/interfaces.md](docs/interfaces.md).
+
+---
+
+## 9. Verifying each component
+
+| Check | Expected result |
+|---|---|
+| `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
+| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 2` and `"mode": "dev"` |
+| Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
+| Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk` and `embed-and-upsert`; output `{"ingested": N}` |
+| Qdrant dashboard → **Collections** | `docs`, vector size 3072, distance Cosine, N points more than before |
+| Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search` and `llm-answer` |
+
+A step-by-step manual test plan is in [docs/development.md § 5](docs/development.md#5-manual-test-plan). For errors, see [docs/troubleshooting.md](docs/troubleshooting.md).
+
+---
+
+## 10. Stopping and cleaning up
+
+| Task | Command |
+|---|---|
+| Stop the UI, backend, Inngest | `Ctrl+C` in Terminals 1–3 |
+| Stop Qdrant | `docker stop qdrantRagDb` |
+| Delete every ingested document | Qdrant dashboard → **Collections** → delete `docs` (recreated empty on the next run), or `docker stop qdrantRagDb && rm -rf qdrant_storage/*` |
+| Delete uploaded PDFs | `rm -rf uploads/` |
+| Recreate the container (e.g. to update Qdrant) | `docker rm -f qdrantRagDb && docker pull qdrant/qdrant`, then the `docker run` from Step 4 (data in `qdrant_storage/` is kept) |
+
+More Docker commands: [docs/technologies/docker.md § 6](docs/technologies/docker.md#6-everyday-commands).
+
+---
+
+## 11. Demo
+
+A question about `GraphTheory.pdf`, a short paper on graph theory: the answer is grounded in the document, and each quoted sentence is highlighted on its page.
+
+| Ask | Verify |
+|---|---|
+| ![Answer with sources](docs/images/demo/03-ui-answer.png) | ![Quoted sentence highlighted in the PDF](docs/images/demo/04-ui-evidence-page-1.png) |
+
+Every action is a traced Inngest run, with each step's timing and output:
+
+![Inngest trace of a query run](docs/images/demo/12-inngest-run-trace.png)
+
+Full walkthrough with all screenshots, from the empty start page to the Inngest dashboard: **[docs/demo.md](docs/demo.md)**.
+
+---
+
+## 12. Documentation
+
+Start from the documentation index: **[docs/README.md](docs/README.md)**.
+
+| Document | Contents |
+|---|---|
+| [Demo walkthrough](docs/demo.md) | The application step by step, with screenshots |
+| [Architecture](docs/architecture.md) | System context, components, runtime flows, data model, quality attributes |
+| [Interfaces](docs/interfaces.md) | Inngest events, run outputs, Qdrant payload, Pydantic models |
+| [Configuration](docs/configuration.md) | Environment variables and every tunable parameter |
+| [Development guide](docs/development.md) | Dev workflow, code layout, manual test plan, how to extend |
+| [Troubleshooting](docs/troubleshooting.md) | Symptoms, causes and fixes by component |
+| [Known issues and roadmap](docs/known-issues.md) | Current limitations and planned work |
+| [Architecture Decision Records](docs/adr/README.md) | Why each main design choice was made |
+| Technology guides | [Inngest](docs/technologies/inngest.md) · [Qdrant](docs/technologies/qdrant.md) · [Docker](docs/technologies/docker.md) · [Streamlit UI](docs/technologies/streamlit.md) |
+| [Changelog](CHANGELOG.md) | What changed in each milestone |
+
+---
+
+## 13. Sources
+
+- Video: ["How to Build a Production-Ready RAG AI Agent in Python"](https://www.youtube.com/watch?v=AUQJ9eeP-Ls), Tech With Tim. Transcript: [docs/reference/transcription.md](docs/reference/transcription.md).

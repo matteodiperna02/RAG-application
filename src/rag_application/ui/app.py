@@ -1,16 +1,14 @@
 """Streamlit UI: add PDFs in the sidebar, then chat with them.
 
-Run from the project root:  uv run streamlit run frontend/app.py
+Run from the project root:  uv run streamlit run src/rag_application/ui/app.py
 """
 
 from pathlib import Path
 
 import streamlit as st
 
-import evidence
-import rag_client
-
-UPLOADS_DIR = Path(__file__).resolve().parent.parent / "uploads"
+from rag_application.config import DEFAULT_TOP_K, UPLOADS_DIR
+from rag_application.ui import evidence, rag_client
 
 st.set_page_config(page_title="Ask your PDFs", page_icon="📄", layout="centered")
 
@@ -21,7 +19,7 @@ ss.setdefault("uploader_key", 0)  # bumped to clear the uploader after a success
 
 
 def ingest(files) -> None:
-    UPLOADS_DIR.mkdir(exist_ok=True)
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     failed = False
     with st.status(f"Ingesting {len(files)} file(s)…", expanded=True) as status:
         for f in files:
@@ -158,7 +156,7 @@ if not rag_client.is_dev_server_up():
         "Start the backend (see the README), then reload this page."
     )
     st.code(
-        "uv run uvicorn rag_application.main:app --reload\n"
+        "uv run uvicorn rag_application.backend.main:app --reload\n"
         "npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery",
         language="bash",
     )
@@ -188,7 +186,7 @@ with st.sidebar:
         "Passages to retrieve",
         min_value=1,
         max_value=20,
-        value=5,
+        value=DEFAULT_TOP_K,
         help="More passages give the model more context, but answers get slower and cost more.",
     )
     if ss.messages and st.button("Clear chat", width="stretch"):

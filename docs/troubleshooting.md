@@ -1,0 +1,73 @@
+# Troubleshooting
+
+Symptoms, causes and fixes, grouped by the component where the symptom shows up. When a workflow fails, the first place to look is the **Inngest dashboard → Runs** (http://localhost:8288): it shows which step failed and the full error.
+
+---
+
+## 1. Streamlit UI
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "Can't reach the Inngest dev server at http://127.0.0.1:8288" | The Inngest dev server isn't running, or runs on another port. | Start it (README § 7, Terminal 2) and reload the page. On another port, set `INNGEST_DEV_URL`. |
+| `ModuleNotFoundError: No module named 'rag_application'` | Dependencies not installed, or Streamlit run outside `uv`. | `uv sync`, then `uv run streamlit run src/rag_application/ui/app.py`. |
+| Upload rejected as too large | Over 50 MB. | Raise `maxUploadSize` in `.streamlit/config.toml`. |
+| "Couldn't get an answer: the run failed…" / "Some files could not be ingested" | The Inngest run failed after its retries. | Open the run in the Inngest dashboard and read the failing step's error; then see the sections below. |
+| "no result after 120s (last status: not started)" | The dev server received the event but can't reach the backend. | Check that uvicorn is running and that the app is synced in **Apps**. |
+| "no result after …s (last status: Running)" | A slow step: large PDF, or OpenAI slow or rate-limited. | Wait and check the run in the dashboard. The UI gives up but the run keeps going. |
+| Ingest finishes with **0 chunks** | The PDF has no text layer (scanned images). | Use a text-based PDF; OCR isn't supported yet. |
+| Source shows "(file not found, no preview)" | The PDF isn't in `uploads/` (ingested from another path, deleted, or UI started from another folder). | Start Streamlit from the project root, or put the file back in `uploads/`. |
+| "N highlight(s) couldn't be located in the PDF" | The quote was paraphrased or the page has no text layer. | Expected occasionally; the text that wasn't located is shown under the warning. |
+| The sidebar doesn't list documents ingested earlier | The list only covers the current session. | They are still in Qdrant and searchable; see the Qdrant dashboard. |
+
+---
+
+## 2. FastAPI backend (uvicorn)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `Error loading ASGI app. Could not import module "rag_application.main"` | Old command from before the refactor. | Use `rag_application.backend.main:app`. |
+| `ModuleNotFoundError: main` | Used `main:app`. | Use the full module path above. |
+| `curl :8000/api/inngest` can't connect | uvicorn isn't running or crashed at import. | Read the traceback in Terminal 1. |
+| `openai.OpenAIError: The api_key client option must be set` | `OPENAI_API_KEY` missing. | Add it to `.env` in the project root and restart uvicorn. |
+| `[Errno 48] Address already in use` | Another process uses port 8000. | Stop it (`lsof -i :8000`) or run uvicorn with `--port 8001` and change the Inngest `-u` URL. |
+
+---
+
+## 3. Inngest
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| **Apps** shows `url_not_found` and 0 functions | Dev server started with `-u http://127.0.0.1:8000` (missing `/api/inngest`). | Restart it with `-u http://127.0.0.1:8000/api/inngest`. |
+| A new or renamed function doesn't appear | Not in the `serve(...)` list, or the app wasn't re-synced. | Add it to the list, then **Sync** the app or restart the dev server. |
+| Runs stay **Queued** | The backend is down. | Start uvicorn; queued runs start automatically. |
+| Step `load-and-chunk` fails with `FileNotFoundError` | `pdf_path` doesn't exist on the backend machine (often a relative path sent by hand). | Send an absolute path. |
+| Step `llm-answer` fails with 401 | Invalid or missing key passed to the adapter. | Fix `OPENAI_API_KEY` and restart uvicorn. |
+| Step `embed-and-upsert` fails with a "maximum context length" or "too many inputs" error | Very large PDF: all chunks go in one embeddings request. | Split the PDF; batching is on the roadmap. |
+| `npx: command not found` | Node.js not installed. | Install Node.js LTS. |
+
+---
+
+## 4. Qdrant
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `ResponseHandlingException` / connection refused on `localhost:6333` | The container isn't running. | `docker start qdrantRagDb`. |
+| `Wrong input: Vector dimension error: expected dim: 3072, got 1536` | The embedding model doesn't match the collection. | Use `text-embedding-3-large`, or a new collection ([development.md § 6.3](development.md#63-change-the-embedding-model)). |
+| `Unable to parse UUID` | A point ID that isn't an integer or UUID. | Use `str(uuid.uuid5(...))` as in `backend/main.py`. |
+| `AttributeError: 'QdrantClient' object has no attribute 'search'` | Code copied from the video. | Use `query_points(..., query=vector).points` ([qdrant.md § 3.7](technologies/qdrant.md#37-difference-from-the-video)). |
+| Answers say the documents don't contain the answer, for anything | Empty collection (wiped data or new `QDRANT_COLLECTION`). | Check the point count in the Qdrant dashboard; re-ingest. |
+| Old content still appears after re-ingesting a shorter version of a file | Leftover chunks beyond the new chunk count ([known-issues.md](known-issues.md)). | Delete the collection and re-ingest. |
+
+---
+
+## 5. Docker
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `zsh: command not found: docker` | The CLI isn't on the PATH. | Open Docker Desktop once and a new terminal, or `source ~/.zprofile`, or add `export PATH="$HOME/.docker/bin:$PATH"` to `~/.zshrc`. |
+| `Cannot connect to the Docker daemon` | Docker Desktop isn't running. | Open it and wait for the engine to start. |
+| `Conflict. The container name "/qdrantRagDb" is already in use` | `docker run` was run a second time. | `docker start qdrantRagDb`, or `docker rm -f qdrantRagDb` first. |
+| `Bind for 0.0.0.0:6333 failed: port is already allocated` | Port 6333 is in use. | Stop the other container, or map another port (`-p 6335:6333`) and set `QDRANT_URL=http://localhost:6335`. |
+| Data lost after recreating the container | It was created without the volume. | Recreate it with `-v "./qdrant_storage:/qdrant/storage"`. |
+
+More detail on each technology: [Inngest](technologies/inngest.md) · [Qdrant](technologies/qdrant.md) · [Docker](technologies/docker.md) · [Streamlit UI](technologies/streamlit.md).

@@ -3,16 +3,15 @@
 No Streamlit code here, so the UI and the transport can change independently.
 """
 
-import os
 import time
 from pathlib import Path
 
 import inngest
 import requests
 
-INNGEST_DEV_URL = os.getenv("INNGEST_DEV_URL", "http://127.0.0.1:8288")
+from rag_application.config import INNGEST_APP_ID, INNGEST_DEV_URL
 
-_client = inngest.Inngest(app_id="rag_app", is_production=False)
+_client = inngest.Inngest(app_id=INNGEST_APP_ID, is_production=False)
 
 _DONE = ("Completed", "Succeeded", "Success", "Finished")
 _FAILED = ("Failed", "Cancelled")
@@ -61,6 +60,6 @@ def ingest_pdf(path: Path, source_id: str, timeout_s: float = 300) -> int:
 
 
 def ask(question: str, top_k: int, timeout_s: float = 120) -> dict:
-    """Return {"answer", "sources", "num_contexts"} for a question."""
+    """Return {"answer", "sources", "num_contexts", "citations"} for a question."""
     event_id = _send("rag/query_pdf_ai", {"question": question, "top_k": top_k})
     return _wait_for_output(event_id, timeout_s)

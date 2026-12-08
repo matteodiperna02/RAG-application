@@ -81,7 +81,7 @@ Before either method: **open Docker Desktop** and wait until it says the engine 
 Then create the storage folder in the project root:
 
 ```bash
-mkdir qdrant_storage
+mkdir -p qdrant_storage
 ```
 
 ### 4.1 Method A: from Docker Desktop (no terminal)
@@ -152,7 +152,7 @@ Don't run `docker run` a second time with the same name: it fails with `Conflict
 | `zsh: command not found: docker` | The `docker` command is not on your PATH. Docker Desktop installs it in `~/.docker/bin`. | Open Docker Desktop once, then a new terminal. If it still fails, add `export PATH="$HOME/.docker/bin:$PATH"` to `~/.zshrc`, or in Docker Desktop → Settings → Advanced choose **System** for the CLI tools. |
 | `Cannot connect to the Docker daemon` | Docker Desktop is not running. | Open Docker Desktop and wait for the engine to start. |
 | `Conflict. The container name ... is already in use` | A container with that name already exists. | `docker start qdrantRagDb`, or delete it first with `docker rm -f qdrantRagDb`. |
-| `Bind for 0.0.0.0:6333 failed: port is already allocated` | Another container or program is using port 6333. | Stop the other container in Docker Desktop, or map another host port (`-p 6335:6333`) and use `http://localhost:6335` in the code. |
+| `Bind for 0.0.0.0:6333 failed: port is already allocated` | Another container or program is using port 6333. | Stop the other container in Docker Desktop, or map another host port (`-p 6335:6333`) and set `QDRANT_URL=http://localhost:6335` in `.env`. |
 | Python raises a connection error on `localhost:6333` | The container is stopped, or it was created without the port mapping. | Start it; if `docker ps` shows no `6333` port, delete it and create it again with `-p 6333:6333`. |
 | Data disappears after recreating the container | It was created without the volume. | Recreate it with `-v "./qdrant_storage:/qdrant/storage"`. |
 
@@ -160,8 +160,9 @@ Don't run `docker run` a second time with the same name: it fails with `Conflict
 
 ## 8. Notes for this project
 
-- Add `qdrant_storage/` to `.gitignore`: it is database data, not source code, and it can grow large.
-- In production you would not run Qdrant from your laptop. You would deploy the same image on a server or use Qdrant's managed cloud, and change the URL in the code (see [qdrant.md § 6](qdrant.md#6-what-comes-next-in-this-project)).
+- `qdrant_storage/` is in `.gitignore`: it is database data, not source code, and it can grow large.
+- The Qdrant URL comes from `QDRANT_URL` (default `http://localhost:6333`). If you map another host port, set it in `.env` ([configuration.md](../configuration.md)).
+- In production you would not run Qdrant from your laptop. You would deploy the same image on a server or use Qdrant's managed cloud, and set `QDRANT_URL` (see [qdrant.md § 6](qdrant.md#6-how-the-rest-of-the-app-uses-it)).
 
 ---
 
@@ -170,4 +171,4 @@ Don't run `docker run` a second time with the same name: it fails with `Conflict
 - Docker Desktop for Mac: https://docs.docker.com/desktop/setup/install/mac-install/
 - `docker run` reference: https://docs.docker.com/reference/cli/docker/container/run/
 - Qdrant quickstart with Docker: https://qdrant.tech/documentation/quickstart/
-- Reference video transcript, 25:06 to 28:05: [transcription.md](../transcription.md)
+- Reference video transcript, 25:06 to 28:05: [reference/transcription.md](../reference/transcription.md)

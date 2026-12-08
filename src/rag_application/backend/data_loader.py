@@ -2,16 +2,12 @@ from pathlib import Path
 from openai import OpenAI 
 from llama_index.readers.file import PDFReader 
 from llama_index.core.node_parser import SentenceSplitter
-from dotenv import load_dotenv
-
-load_dotenv()
+from rag_application.config import CHUNK_OVERLAP, CHUNK_SIZE, EMBED_MODEL
 
 client = OpenAI()
-EMBED_MODEL = "text-embedding-3-large"
-EMBED_DIM = 3072
 
-# split entire pdf in chunks
-splitter = SentenceSplitter(chunk_size=1000, chunk_overlap=200)
+# split entire pdf in chunks (sizes are in tokens)
+splitter = SentenceSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
 
 def load_and_chunk_pdf(path: str) -> tuple[list[str], list[int]]:
     """Split a PDF into chunks. Returns the chunks and the 1-based page number of each one."""

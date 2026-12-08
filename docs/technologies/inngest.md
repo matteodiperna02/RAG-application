@@ -1,6 +1,6 @@
 # Inngest: what it is and how this project uses it
 
-This document explains what Inngest does, how the code in [src/rag_application/main.py](../src/rag_application/main.py) uses it, and how to run and test it locally. For the overall application design, see [architecture.md](architecture.md).
+This document explains what Inngest does, how the backend in [src/rag_application/backend/main.py](../../src/rag_application/backend/main.py) and the UI client in [src/rag_application/ui/rag_client.py](../../src/rag_application/ui/rag_client.py) use it, and how to run and test it locally. For the overall design, see [architecture.md](../architecture.md); for the event schemas, [interfaces.md](../interfaces.md).
 
 ---
 
@@ -11,7 +11,7 @@ Inngest is a **workflow engine that runs your code when events happen**.
 You don't call your functions directly. Something sends an **event**, which is a named message with some data, for example:
 
 ```json
-{ "name": "rag/ingest_pdf", "data": { "pdf_path": "docs/report.pdf" } }
+{ "name": "rag/ingest_pdf", "data": { "pdf_path": "/abs/path/uploads/report.pdf", "source_id": "report.pdf" } }
 ```
 
 Inngest receives the event and runs every function that listens for that name. While the function runs, Inngest provides:
@@ -42,28 +42,27 @@ With Inngest each of these is a step. If step 3 fails, Inngest retries step 3 on
 | Concept | In this project |
 |---|---|
 | **Client** | `inngest_client`: your app's connection to Inngest. Identified by `app_id="rag_app"`. |
-| **Event** | A named message that triggers functions, such as `rag/ingest_pdf`. Names are conventionally `<area>/<action>`. |
+| **Event** | A named message that triggers functions: `rag/ingest_pdf` and `rag/query_pdf_ai`. Names are conventionally `<area>/<action>`. |
 | **Function** | Python code registered with `@inngest_client.create_function(...)`. Runs when its trigger event arrives. |
 | **Trigger** | What starts a function: `inngest.TriggerEvent(event="rag/ingest_pdf")`. |
 | **Context (`ctx`)** | The object a function receives: `ctx.event` (the event and its `data`), `ctx.step` (to define steps), `ctx.run_id`, `ctx.logger`. |
 | **Step** | A unit of work inside a function (`await ctx.step.run("name", fn)`), retried and traced on its own. |
+| **AI step** | `await ctx.step.ai.infer("name", adapter=..., body=...)`: an LLM call sent by the Inngest server on your behalf and traced with its prompt, response and token usage. |
 | **Serve endpoint** | The HTTP route (`/api/inngest`) that Inngest calls to list and run your functions. |
 | **Dev server** | A local copy of Inngest's cloud service (queue, scheduler and dashboard) that you run with `npx inngest-cli dev`. |
 | **Sync** | When the dev server calls your serve endpoint to learn which functions exist. |
 
 ---
 
-## 3. The code, line by line
+## 3. How the backend uses Inngest
 
-Current contents of [src/rag_application/main.py](../src/rag_application/main.py):
+All the code is in [src/rag_application/backend/main.py](../../src/rag_application/backend/main.py).
 
 ### 3.1 The client
 
 ```python
-load_dotenv()
-
 inngest_client = inngest.Inngest(
-    app_id="rag_app",
+    app_id=INNGEST_APP_ID,                 # "rag_app", from config.py
     logger=logging.getLogger("uvicorn"),
     is_production=False,
     serializer=inngest.PydanticSerializer(),
@@ -72,14 +71,14 @@ inngest_client = inngest.Inngest(
 
 | Argument | Purpose |
 |---|---|
-| `app_id="rag_app"` | Your app's name. It appears in the dashboard under **Apps**. |
+| `app_id` | The app's name, shown under **Apps** in the dashboard. The UI client uses the same ID. |
 | `logger=logging.getLogger("uvicorn")` | Inngest's log messages are printed in the uvicorn terminal. |
-| `is_production=False` | Dev mode: the SDK talks to the local dev server on `:8288` and does not require an event key or signing key. In production this becomes `True` and keys are set in the environment. |
-| `serializer=inngest.PydanticSerializer()` | Lets steps return Pydantic models. Inngest saves each step's output as JSON, and this serializer converts the models to and from JSON. |
+| `is_production=False` | Dev mode: the SDK talks to the local dev server on `:8288` and needs no event or signing key. |
+| `serializer=inngest.PydanticSerializer()` | Lets steps return Pydantic models. Inngest stores each step's output as JSON; the serializer converts models to and from JSON, using the `output_type=` given to `step.run`. |
 
-`load_dotenv()` loads the variables in `.env` (such as `OPENAI_API_KEY`) before the client is created.
+`.env` is loaded by `rag_application.config` when the module is imported.
 
-### 3.2 The function
+### 3.2 Function `RAG: Ingest PDF`
 
 ```python
 @inngest_client.create_function(
@@ -87,123 +86,174 @@ inngest_client = inngest.Inngest(
     trigger=inngest.TriggerEvent(event="rag/ingest_pdf"),
 )
 async def rag_ingest_pdf(ctx: inngest.Context):
-    return {"hello": "world"}
+    ...
+    chunks_and_src = await ctx.step.run("load-and-chunk", lambda: _load(ctx), output_type=RAGChunkAndSrc)
+    inngested = await ctx.step.run("embed-and-upsert", lambda: _upsert(chunks_and_src), output_type=RAGUpsertResult)
+    return inngested.model_dump()
 ```
 
-- `fn_id` is the function's name in the dashboard.
-- `trigger` says the function runs every time a `rag/ingest_pdf` event arrives.
-- `ctx` gives access to the event (`ctx.event.data`, where the PDF path will go) and to steps (`ctx.step`).
-- For now the body is a placeholder that returns `{"hello": "world"}`, so you can check the whole chain works before adding the real logic.
+| Step | What it does |
+|---|---|
+| `load-and-chunk` | Reads `pdf_path` and `source_id` from `ctx.event.data`, extracts the text page by page and splits it into chunks, keeping the page number of each one. |
+| `embed-and-upsert` | Embeds all chunks with OpenAI, builds one deterministic ID and one payload `{source, page, text}` per chunk, and upserts them into Qdrant. |
 
-### 3.3 Serving the functions with FastAPI
+If `embed-and-upsert` fails (for example an OpenAI timeout), Inngest retries **only that step**: the saved output of `load-and-chunk` is reused, so the PDF isn't parsed again.
+
+### 3.3 Function `RAG: Query PDF`
+
+```python
+@inngest_client.create_function(
+    fn_id="RAG: Query PDF",
+    trigger=inngest.TriggerEvent(event="rag/query_pdf_ai"),
+)
+async def rag_query_pdf_ai(ctx: inngest.Context):
+    found = await ctx.step.run("embed-and-search", lambda: _search(question, top_k), output_type=RAGSearchResult)
+    ...
+    adapter = ai.openai.Adapter(auth_key=os.getenv("OPENAI_API_KEY"), model=LLM_MODEL)
+    res = await ctx.step.ai.infer("llm-answer", adapter=adapter, body={
+        "max_tokens": LLM_MAX_TOKENS,
+        "temperature": LLM_TEMPERATURE,
+        "messages": [...],
+        "response_format": ANSWER_FORMAT,
+    })
+    ...
+    return RAGQueryResult(...).model_dump()
+```
+
+| Step | What it does |
+|---|---|
+| `embed-and-search` | Embeds the question and returns the `top_k` nearest chunks (`RAGSearchResult`). |
+| `llm-answer` | `step.ai.infer` with the OpenAI adapter (`inngest.experimental.ai`). The dev server makes the chat completion request; the dashboard shows it as an AI step with the full request, response and token usage. `body` is the OpenAI Chat Completions request body, here with a strict JSON schema response format. |
+
+After the AI step, plain Python code (outside any step) parses the JSON and attaches the quotes to the citations. Because it runs outside a step, it is re-executed whenever the function resumes. That is fine here, since it is fast and deterministic.
+
+### 3.4 Serving the functions with FastAPI
 
 ```python
 app = FastAPI()
-
-inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf])
+inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf, rag_query_pdf_ai])
 ```
 
-`serve` adds the route `/api/inngest` to the FastAPI app. The Inngest dev server uses that route to:
+`serve` adds the route `/api/inngest`, which the dev server uses to:
 
-1. **Sync**: ask which functions exist (`GET`/`PUT /api/inngest`).
-2. **Run**: tell your app to run a function for a given event (`POST /api/inngest`).
+1. **Sync:** ask which functions exist (`GET`/`PUT /api/inngest`).
+2. **Run:** execute a function, one step at a time, for a given event (`POST /api/inngest`).
 
-Every function you want Inngest to know about must be in the list passed to `serve`.
+A function missing from this list is invisible to Inngest.
 
 ---
 
-## 4. How the pieces talk to each other
+## 4. How the UI uses Inngest
 
-Two processes run side by side:
+The UI is a **client** of Inngest: it doesn't host functions. [src/rag_application/ui/rag_client.py](../../src/rag_application/ui/rag_client.py):
 
-```
- Terminal 1: uvicorn (:8000)              Terminal 2: Inngest dev server (:8288)
- your Python code                         event queue + scheduler + dashboard
+```python
+_client = inngest.Inngest(app_id=INNGEST_APP_ID, is_production=False)
 
- /api/inngest  <------- 1. "which functions do you have?" (sync) ---
-               <------- 3. "run rag_ingest_pdf with this event" ----
-               -------- 4. result {"hello": "world"} ------------->   shown under Runs
+def _send(name, data):
+    return _client.send_sync(inngest.Event(name=name, data=data))[0]     # returns the event ID
 
-                                           ^
-                                           | 2. event "rag/ingest_pdf"
-                                           |    (dashboard, Streamlit UI, or client.send)
+def _wait_for_output(event_id, timeout_s, poll_s=0.5):
+    # GET {INNGEST_DEV_URL}/v1/events/{event_id}/runs until status is Completed / Failed / Cancelled
 ```
 
-1. On start-up, the dev server calls `http://127.0.0.1:8000/api/inngest` and registers `RAG: Ingest PDF`.
-2. An event `rag/ingest_pdf` reaches the dev server. Later it will come from the Streamlit UI; for now you send it from the dashboard.
-3. The dev server finds the functions listening for that event and makes an HTTP call to your app to run them.
-4. Your function runs inside uvicorn and returns its result, which the dev server stores and shows in the dashboard.
-
-Your code never polls a queue and never schedules anything itself: the dev server makes these calls.
+`ingest_pdf()` and `ask()` combine the two: send the event, then poll the runs it started until one finishes. See [ADR-0006](../adr/0006-ui-talks-to-backend-through-inngest.md).
 
 ---
 
-## 5. Running it locally
+## 5. How the pieces talk to each other
 
-Run each command in its own terminal, from the project root.
+```
+ Streamlit UI                Inngest dev server (:8288)               uvicorn (:8000) /api/inngest
+      │  send event                 │                                          │
+      │────────────────────────────▶│  find functions for the event           │
+      │                             │── POST: run step 1 ────────────────────▶│ load-and-chunk / embed-and-search
+      │                             │◀─ step output (stored) ─────────────────│
+      │                             │── POST: run step 2 ────────────────────▶│ embed-and-upsert / (ai.infer request)
+      │                             │   [ai.infer: dev server calls OpenAI]    │
+      │                             │◀─ function output ──────────────────────│
+      │  GET /v1/events/{id}/runs   │                                          │
+      │────────────────────────────▶│                                          │
+      │◀──── status + output ───────│                                          │
+```
 
-**Terminal 1: FastAPI app on port 8000**
+On start-up, the dev server calls `/api/inngest` to sync and registers both functions. The backend never polls a queue and never schedules anything itself: the dev server makes every call.
+
+---
+
+## 6. Running it locally
+
+**Terminal 1: backend (port 8000)**
 
 ```bash
-uv run uvicorn rag_application.main:app --reload
+uv run uvicorn rag_application.backend.main:app --reload
 ```
 
-- `rag_application.main:app` means "the `app` object in the `rag_application.main` module". `uv sync` installs the package from `src/`, so the path starts at `rag_application`.
-- `--reload` restarts the server when a file changes.
-
-**Terminal 2: Inngest dev server and dashboard on port 8288**
+**Terminal 2: Inngest dev server and dashboard (port 8288)**
 
 ```bash
 npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
 ```
 
-- `npx inngest-cli@latest dev` downloads and starts the latest Inngest dev server (needs Node.js).
-- `-u` is the URL of your app's serve endpoint. **It must end in `/api/inngest`.**
-- `--no-discovery` stops the dev server from scanning common ports for apps, so it only uses the URL given with `-u`.
+- `npx inngest-cli@latest dev` downloads and starts the latest dev server (needs Node.js).
+- `-u` is the app's serve endpoint. **It must end in `/api/inngest`.**
+- `--no-discovery` stops the dev server from scanning common ports for apps.
 
 Then open http://localhost:8288.
 
-### 5.1 Checking that everything is connected
+### 6.1 Checking that everything is connected
 
 | Check | Expected result |
 |---|---|
-| `curl http://127.0.0.1:8000/api/inngest` | JSON containing `"function_count": 1` and `"mode": "dev"` |
+| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 2` and `"mode": "dev"` |
 | Dashboard → **Apps** | `rag_app` listed as synced, with no error |
-| Dashboard → **Functions** | `RAG: Ingest PDF` listed |
+| Dashboard → **Functions** | `RAG: Ingest PDF` and `RAG: Query PDF` |
 
-### 5.2 Running the function by hand
+### 6.2 Running the functions by hand
 
-1. Dashboard → **Functions** → `RAG: Ingest PDF` → **Invoke**. Alternatively, send an event named `rag/ingest_pdf` from the **Events** tab.
-2. Dashboard → **Runs**: a new run appears with the output `{"hello": "world"}`.
-3. The uvicorn terminal shows the `POST /api/inngest` request the dev server made.
+1. Dashboard → **Functions** → `RAG: Ingest PDF` → **Invoke**, with data `{"pdf_path": "/absolute/path/to/file.pdf", "source_id": "file.pdf"}`.
+2. Dashboard → **Runs**: the run shows the steps `load-and-chunk` and `embed-and-upsert` and the output `{"ingested": N}`.
+3. Invoke `RAG: Query PDF` with `{"question": "...", "top_k": 5}`. The run shows `embed-and-search`, the AI step `llm-answer` (expand it to see the prompt and the model's JSON) and the final output.
+
+### 6.3 Reading a run
+
+| Dashboard element | What it tells you |
+|---|---|
+| Run status | Queued, Running, Completed, Failed, Cancelled |
+| Trigger | The event and its `data` |
+| Each step | Input, output, duration, attempts; the error and stack trace if it failed |
+| AI step | Model, messages, response, token usage |
+| Output | The function's return value: what the UI receives |
 
 ---
 
-## 6. Troubleshooting
+## 7. Flow control and production
 
-| Symptom | Cause | Fix |
+Not configured yet ([known-issues.md](../known-issues.md), KI-8). The SDK supports, as arguments to `create_function`:
+
+| Option | Example | Effect |
 |---|---|---|
-| Dashboard opens, but **Apps** shows `url_not_found` and 0 functions | The dev server was started with `-u http://127.0.0.1:8000` (missing `/api/inngest`). | Restart it with `-u http://127.0.0.1:8000/api/inngest`. |
-| `curl :8000/api/inngest` fails to connect | uvicorn is not running, or it crashed on import. | Check Terminal 1 for a traceback and restart it. |
-| A new function doesn't appear in the dashboard | It was not added to the list in `inngest.fast_api.serve(...)`, or the app was not re-synced. | Add it to the list. `--reload` restarts uvicorn; then click **Sync** on the app in the dashboard (or restart the dev server). |
-| `ModuleNotFoundError: main` when starting uvicorn | Used `main:app` instead of the package path. | Use `rag_application.main:app`. |
+| `throttle` | `inngest.Throttle(limit=2, period=timedelta(minutes=1))` | At most 2 runs start per minute; the rest wait. |
+| `rate_limit` | `inngest.RateLimit(limit=1, period=timedelta(hours=4), key="event.data.source_id")` | At most one run per `source_id` every 4 hours; extra events are dropped. |
+| `concurrency` | `[inngest.Concurrency(limit=5)]` | At most 5 runs at the same time. |
+| `retries` | `retries=3` | Retries per step (default 4, so up to 5 attempts). |
+
+Code example: [development.md § 6.2](../development.md#62-add-flow-control).
+
+For production: `is_production=True`, `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` in the environment, the app served from a public URL and synced with Inngest Cloud, and the UI reading results from the Cloud API instead of the dev server.
 
 ---
 
-## 7. What comes next in this project
+## 8. Troubleshooting
 
-The placeholder function will become the real ingest pipeline, and a second function will handle questions (see [architecture.md § 3](architecture.md#3-components-planned-modules)):
-
-- **`rag/ingest_pdf`**: steps for *load and chunk* (LlamaIndex) and *embed and upsert* (OpenAI + Qdrant), each wrapped in `ctx.step.run(...)` so they are retried and traced separately.
-- **`rag/query_pdf_ai`**: embed the question, search Qdrant, then ask `gpt-4o-mini` through `ctx.step.ai.infer(...)` so the LLM call is traced in the dashboard.
-- **Flow control** on the ingest function: `throttle` (at most 2 runs per minute) and `rate_limit` (the same PDF at most once every 4 hours).
-- **Streamlit UI** sends events with `inngest_client.send(inngest.Event(...))` instead of the dashboard.
-- **Production**: `is_production=True` plus `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY` in the environment.
+See [troubleshooting.md § 3](../troubleshooting.md#3-inngest).
 
 ---
 
-## 8. References
+## 9. References
 
 - Inngest Python SDK: https://www.inngest.com/docs/reference/python
-- Inngest dev server: https://www.inngest.com/docs/dev-server
-- Reference video transcript: [transcription.md](transcription.md)
+- AI inference (`step.ai.infer`): https://www.inngest.com/docs/features/inngest-functions/steps-workflows/step-ai-orchestration
+- Dev server: https://www.inngest.com/docs/dev-server
+- Flow control: https://www.inngest.com/docs/guides/flow-control
+- Reference video transcript: [reference/transcription.md](../reference/transcription.md)
