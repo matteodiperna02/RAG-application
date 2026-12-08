@@ -85,9 +85,3 @@ The completed query run, 2.7 s end to end. The trace shows the `embed-and-search
 ![Trace of a RAG: Query PDF run](images/demo/12-inngest-run-trace.png)
 
 > This trace was recorded before answers became structured JSON. Today the `content` field holds `{"answer": ..., "evidence": [...]}` ([ADR-0007](adr/0007-structured-answer-with-evidence.md)).
-
----
-
-## Adding screenshots
-
-Put PNG files in [images/demo/](images/demo/), named `NN-ui-…` or `NN-inngest-…` in the order they appear here, and reference them from this page.
