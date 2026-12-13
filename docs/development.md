@@ -126,14 +126,15 @@ tests/
 │   ├── test_chunking.py         load_and_chunk_pdf, its cache, file_sha256
 │   ├── test_embeddings.py       embed_texts batching, lazy OpenAI client
 │   ├── test_evidence.py         word normalization, matching, find_evidence, page rendering
-│   ├── test_functions.py        both Inngest functions, run with the SDK's mocked runner
+│   ├── test_functions.py        the three Inngest functions, run with the SDK's mocked runner
+│   ├── test_library.py          library keys, labels and question scope (ui/library.py)
 │   ├── test_models.py           Pydantic models round-trip; run output contracts
 │   ├── test_point_ids.py        deterministic point IDs (ADR-0004, ADR-0012)
 │   ├── test_rag_client.py       event sending and run polling, with HTTP faked
 │   ├── test_sources.py          source file lookup, grouping by document, snippet choice (ui/sources.py)
 │   └── test_uploads.py          uploads/<doc_id>/<name>: save, conflicts, replaced versions (ui/uploads.py)
 ├── integration/
-│   ├── test_vector_db.py        QdrantStorage on a temporary collection: search, count, delete, filters, indexes
+│   ├── test_vector_db.py        QdrantStorage on a temporary collection: search, scoped search, list, count, delete, indexes
 │   └── test_document_identity.py  KI-1 / KI-4 end to end: the real ingest function on a temporary collection
 ├── smoke/
 │   └── test_inngest_endpoint.py GET /api/inngest through FastAPI's TestClient
@@ -158,7 +159,7 @@ tests/
 - **Embeddings:** take the `fake_openai` fixture; `fake_openai.embeddings.calls` lists the requests.
 - **Qdrant:** in `tests/integration/test_vector_db.py`, the `storage` fixture gives a `QdrantStorage` on a fresh collection.
 - **Inngest functions:** `mocked.trigger(main.rag_query_pdf_ai, event, client, step_stubs={"llm-answer": ...})`, as in `tests/unit/test_functions.py`. The runner is experimental in the SDK; keep such tests in that file.
-- **Logic in the UI:** put it in a module without Streamlit (`ui/sources.py`, `ui/uploads.py`, `ui/evidence.py`) and test it there; `ui/app.py` is covered only by the manual test plan.
+- **Logic in the UI:** put it in a module without Streamlit (`ui/sources.py`, `ui/library.py`, `ui/uploads.py`, `ui/evidence.py`) and test it there; `ui/app.py` is covered only by the manual test plan.
 
 ### 4.5 Tests that guard decisions
 
@@ -183,14 +184,14 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 
 | # | Action | Expected result |
 |---|---|---|
-| T1 | `curl http://127.0.0.1:8000/api/inngest` | `"function_count": 2`, `"mode": "dev"` |
+| T1 | `curl http://127.0.0.1:8000/api/inngest` | `"function_count": 3`, `"mode": "dev"` |
 | T2 | Open the UI with the Inngest dev server stopped | Error "Can't reach the Inngest dev server" and the start commands |
 | T3 | Ingest one PDF | Status "Done", toast, file listed with N > 0 chunks; Inngest run `RAG: Ingest PDF` completed with steps `load-and-chunk`, `delete-old`, `embed-and-upsert-1…`; output has `doc_id`, `ingested: N`; Qdrant `docs` gains N points, each with `doc_id`; the file is in `uploads/<doc_id>/` |
 | T4 | Ingest the same PDF again | Same N; output `deleted: N`; the Qdrant point count doesn't change |
 | T5 | Ingest two PDFs at once | Both listed; two completed runs |
 | T6 | Ask a question answered in the PDF | Answer plus "Sources · 1 file(s), 5 passages" with pages |
 | T7 | Click the source | Right-hand drawer, background blurred, no scrollbar on the drawer; Evidence view with one highlighted quote at a time and ‹ › navigation across evidences; "Whole document" view one page at a time; zoom 100–275 % changes the image size (the image area scrolls); download icon in the toolbar |
-| T8 | Ask something not in the PDF | The answer says the documents don't contain it; sources marked "retrieved, not quoted" |
+| T8 | Ask something not in the PDF | The answer says the documents don't contain it; no source listed, caption "No source quoted · N passages retrieved" |
 | T9 | Set "Passages to retrieve" to 1, then ask | "1 passages"; the `embed-and-search` output in Inngest has one context |
 | T10 | Stop Qdrant, ask a question | The run fails and retries in Inngest; the UI shows "Couldn't get an answer: the run failed…" |
 | T11 | Clear chat | History empty; documents still searchable |
@@ -199,6 +200,9 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 | T14 | Turn *Replace* off and ingest the original `GraphTheory.pdf` again. Ask a question covered by page 1 | Two `uploads/<doc_id>/GraphTheory.pdf` folders; the sidebar lists both with a short ID. Sources lists two `GraphTheory.pdf · xxxxxx` entries when both are retrieved, and each preview opens its own PDF (one page vs. full) |
 | T15 | With old 0.1.0 data in Qdrant, ask a question, open the source, then re-upload that file with *Replace* on | Before: the answer and preview work as in 0.1.0. After: the points have `doc_id`; the old-style points and `uploads/<name>` are gone |
 | T16 | With *Replace* on, select two different files with the same name in one upload and click **Ingest** | Error naming the file; nothing is ingested |
+| T17 | With `GraphTheory.pdf` and an unrelated PDF stored and both checked, ask about graph theory | Sources lists only `GraphTheory.pdf`; the caption still counts all passages retrieved |
+| T18 | Reload the page | The library lists every stored document with its chunk count (0.1.0 ones marked *0.1.0*); a `RAG: List documents` run appears in Inngest; clicking a name opens the whole document; ingesting a file adds it, checked; **↻** reloads |
+| T19 | Uncheck every document except one and ask a question; then click **None** | The question shows "Asked about 1 of N documents"; the `embed-and-search` output in Inngest has only passages of that document. With nothing checked, the chat input is disabled |
 
 ---
 

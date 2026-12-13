@@ -56,7 +56,7 @@ With Inngest each of these is a step. If step 3 fails, Inngest retries step 3 on
 
 ## 3. How the backend uses Inngest
 
-The functions are in [src/rag_application/backend/main.py](../../src/rag_application/backend/main.py); the prompt, `ANSWER_FORMAT` and the answer parsing they use are in [src/rag_application/backend/answer.py](../../src/rag_application/backend/answer.py). Both functions are tested without a dev server through the SDK's mocked runner (`tests/unit/test_functions.py`).
+The functions are in [src/rag_application/backend/main.py](../../src/rag_application/backend/main.py); the prompt, `ANSWER_FORMAT` and the answer parsing they use are in [src/rag_application/backend/answer.py](../../src/rag_application/backend/answer.py). All three functions are tested without a dev server through the SDK's mocked runner (`tests/unit/test_functions.py`).
 
 ### 3.1 The client
 
@@ -156,6 +156,12 @@ A function missing from this list is invisible to Inngest.
 
 ---
 
+### 3.4 Function `RAG: List documents`
+
+Triggered by `rag/list_documents` (no data) when the UI loads its library. One step, `list-documents`, calls `QdrantStorage().list_documents()` and returns a `RAGDocumentList`; the run output is `{"documents": [{doc_id, source, chunks}, …]}`. It's a step rather than plain code so that the Qdrant read appears in the trace with its timing and output ([ADR-0013](../adr/0013-document-library-and-scoped-questions.md)).
+
+The query function also reads two optional fields, `doc_ids` and `legacy_sources`, and passes them to the search as a Qdrant filter: questions about the documents checked in the library.
+
 ## 4. How the UI uses Inngest
 
 The UI is a **client** of Inngest: it doesn't host functions. [src/rag_application/ui/rag_client.py](../../src/rag_application/ui/rag_client.py):
@@ -166,8 +172,9 @@ _client = inngest.Inngest(app_id=INNGEST_APP_ID, is_production=False)
 def _send(name, data):
     return _client.send_sync(inngest.Event(name=name, data=data))[0]     # returns the event ID
 
-def _wait_for_output(event_id, timeout_s, poll_s=0.5):
-    # GET {INNGEST_DEV_URL}/v1/events/{event_id}/runs until status is Completed / Failed / Cancelled
+def _wait_for_output(event_id, timeout_s, poll_s=0.2):
+    # POST {INNGEST_DEV_URL}/v0/gql (the dev server's GraphQL API) until the run is COMPLETED / FAILED / CANCELLED;
+    # on an unexpected error, GET {INNGEST_DEV_URL}/v1/events/{event_id}/runs instead (it lags ~15 s, ADR-0014)
 ```
 
 `ingest_pdf()` and `ask()` combine the two: send the event, then poll the runs it started until one finishes. See [ADR-0006](../adr/0006-ui-talks-to-backend-through-inngest.md).
@@ -185,12 +192,12 @@ def _wait_for_output(event_id, timeout_s, poll_s=0.5):
       │                             │── POST: run step 2 ────────────────────▶│ embed-and-upsert-N / (ai.infer request)
       │                             │   [ai.infer: dev server calls OpenAI]    │
       │                             │◀─ function output ──────────────────────│
-      │  GET /v1/events/{id}/runs   │                                          │
+      │  POST /v0/gql (GraphQL)     │                                          │
       │────────────────────────────▶│                                          │
       │◀──── status + output ───────│                                          │
 ```
 
-On start-up, the dev server calls `/api/inngest` to sync and registers both functions. The backend never polls a queue and never schedules anything itself: the dev server makes every call.
+On start-up, the dev server calls `/api/inngest` to sync and registers the three functions. The backend never polls a queue and never schedules anything itself: the dev server makes every call.
 
 ---
 
@@ -218,7 +225,7 @@ Then open http://localhost:8288.
 
 | Check | Expected result |
 |---|---|
-| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 2` and `"mode": "dev"` |
+| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
 | Dashboard → **Apps** | `rag_app` listed as synced, with no error |
 | Dashboard → **Functions** | `RAG: Ingest PDF` and `RAG: Query PDF` |
 

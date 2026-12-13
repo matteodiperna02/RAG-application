@@ -1,7 +1,9 @@
 # 0006. The UI talks to the backend only through Inngest
 
-- **Status:** Accepted
+- **Status:** Accepted, polling amended by [0014](0014-poll-runs-through-graphql.md)
 - **Date:** 2026-12-08
+
+> **Amended by [ADR-0014](0014-poll-runs-through-graphql.md) (2026-12-13):** results are now polled through the dev server's GraphQL API every 0.2 s, with the REST endpoint below as fallback, because the REST endpoint lists a run only ~15 s after it ends.
 
 ## Context
 The workflows are Inngest functions ([ADR-0001](0001-inngest-for-orchestration.md)). The UI needs their results synchronously, from the user's point of view.

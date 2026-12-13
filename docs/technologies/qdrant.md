@@ -348,6 +348,38 @@ def stale_points_filter(doc_id: str, source: str, replace: bool) -> Filter:
 
 **Looking at one document in the dashboard:** **Collections → docs → Points**, then filter by `doc_id` (or by `source` to see every version of a name). The run output in the Inngest dashboard shows the `doc_id` of each ingestion.
 
+### 3.9 The library and scoped searches: `scroll`, `MatchAny`, `IsEmptyCondition`
+
+**Listing documents.** `list_documents()` reads the collection page by page with `scroll`, asking only for the payload fields it needs and no vectors:
+
+```python
+points, offset = self.client.scroll(
+    self.collection, limit=SCROLL_PAGE, offset=offset, with_payload=["doc_id", "source"], with_vectors=False
+)
+```
+
+`scroll` returns a page of points and the offset of the next page (`None` at the end). The points are counted per `(doc_id, source)`: one entry per document, with `doc_id` `None` for the documents of 0.1.0.
+
+**Searching only some documents.** `scope_filter(doc_ids, legacy_sources)` builds the filter passed to `query_points(query_filter=...)`:
+
+```python
+Filter(should=[
+    FieldCondition(key="doc_id", match=MatchAny(any=doc_ids)),           # documents since 0.2.0
+    Filter(must=[
+        FieldCondition(key="source", match=MatchAny(any=legacy_sources)), # 0.1.0 documents, by name...
+        IsEmptyCondition(is_empty=PayloadField(key="doc_id")),            # ...and only points without doc_id
+    ]),
+])
+```
+
+| Element | Meaning |
+|---|---|
+| `MatchAny(any=[...])` | The field equals any value in the list. |
+| `IsEmptyCondition(is_empty=PayloadField(key="doc_id"))` | The field is missing, `null` or `[]`: points stored by 0.1.0. Without it, selecting the old `report.pdf` would also bring in a new document with the same name. |
+| `query_filter=` in `query_points` | Qdrant searches only among the matching points, so `limit=top_k` returns the best chunks of the selected documents, not the best chunks overall filtered afterwards. |
+
+With no documents given, `scope_filter` returns `None`: no filter.
+
 ---
 
 ## 4. How the pieces talk to each other
@@ -405,7 +437,8 @@ See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specif
 ## 6. How the rest of the app uses it
 
 - **`rag/ingest_pdf`** calls `QdrantStorage().delete(stale_points_filter(...))` once in its `delete-old` step, then `QdrantStorage().upsert(...)` in each `embed-and-upsert-N` step (100 points per call), after `data_loader.py` has chunked and embedded the PDF.
-- **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k)` in its `embed-and-search` step; the citations go into the `gpt-4o-mini` prompt.
+- **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k, scope_filter(doc_ids, legacy_sources))` in its `embed-and-search` step; the citations go into the `gpt-4o-mini` prompt. With no documents selected in particular, the filter is `None` and the whole collection is searched.
+- **`rag/list_documents`** calls `QdrantStorage().list_documents()` for the UI's library (§ 3.9).
 - **Production:** deploy Qdrant (the same Docker image on a server, or Qdrant Cloud) and set `QDRANT_URL`. An API key isn't supported yet: it would be one more argument to `QdrantClient`.
 
 ---

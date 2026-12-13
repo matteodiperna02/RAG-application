@@ -1,6 +1,6 @@
 # Known issues and roadmap
 
-Status as of version 0.2.0 (2026-12-13).
+Status as of version 0.3.0 (2026-12-13).
 
 ---
 
@@ -11,7 +11,7 @@ Status as of version 0.2.0 (2026-12-13).
 | KI-3 | Ingest | No OCR: pages without a text layer are skipped. | Scanned PDFs are ingested with 0 chunks. | Run OCR before uploading. |
 | KI-5 | Architecture | The event carries a local file path, so the backend must share the UI's filesystem. | Can't run UI and backend on different machines. | — |
 | KI-6 | Query | Questions are answered one by one, without chat history. | Follow-ups like "and the second one?" lack context. | Ask self-contained questions. |
-| KI-7 | UI | The sidebar lists only files ingested in the current session; there is no list or delete of stored documents. | No document management from the UI. | Use the Qdrant dashboard. |
+| KI-7 | UI | Stored documents can be listed, opened and selected in the sidebar's library, but not deleted from the UI. | Removing a document needs the Qdrant dashboard. | Qdrant dashboard → filter by `doc_id` or `source` → delete. |
 | KI-8 | Operations | No throttling, rate limiting or concurrency limits configured, although Inngest supports them. | Many uploads at once can hit OpenAI rate limits (retried by Inngest). | [development.md § 6.2](development.md#62-add-flow-control) |
 | KI-9 | Security | Dev mode only: no authentication, no Inngest signing key. | Must not be exposed on a network. | Run locally. |
 | KI-12 | Ingest | With *Replace* on, a document is deleted before its new version is stored: while it's re-ingested it's partly or fully missing from search, and a re-ingestion that fails after `delete-old` leaves it partly indexed ([ADR-0012](adr/0012-content-hash-document-identity.md)). | A few seconds without that document; after a failure, incomplete answers. | Ingest it again. |
@@ -32,12 +32,23 @@ Goal: a reliable starting point for building more complete RAG projects on top o
 | 2 | ✅ **Batched embeddings** in `embed_texts`, one Inngest step per batch ([ADR-0010](adr/0010-batched-ingestion-steps.md)). | KI-2 | **Done:** a 600-page PDF ingests in 6 batches of 100 chunks. |
 | 3 | ✅ **Reliable document identity:** a document's points are deleted before its new ones are stored; each document is identified by the SHA-256 of its bytes (`doc_id`), with the file name kept as display name ([ADR-0012](adr/0012-content-hash-document-identity.md)). | KI-1, KI-4 | **Done:** re-ingesting a shorter version leaves no stale chunks; with *Replace documents with the same name* off, two files with the same name coexist. |
 
-### 2.2 Later versions
+### 2.2 Version 0.3.0: document library (released 2026-12-13)
+
+Requests from a manual test of 0.2.0, where an unrelated PDF was listed as a source ([plan](plans/0.3.0-document-library.md)).
+
+| # | Item | Done when |
+|---|---|---|
+| 1 | ✅ **Only quoted documents are sources:** documents retrieved but not quoted are no longer listed under an answer. | **Done:** an answer about `GraphTheory.pdf` lists only that file, with the quoted pages. |
+| 2 | ✅ **Document library** in the sidebar: every stored document, with its chunk count; click to open it, uncheck to leave it out of questions; questions are filtered inside Qdrant ([ADR-0013](adr/0013-document-library-and-scoped-questions.md)). Part of KI-7. | **Done:** with one of two documents selected, every retrieved passage comes from it. |
+| 3 | ✅ **Sidebar redesign and themes:** collapsible sections, fixed width, Light / Dark / System theme. | **Done:** both themes render the sidebar correctly. |
+| 4 | ✅ **Fast page loads:** run results read through the dev server's GraphQL API ([ADR-0014](adr/0014-poll-runs-through-graphql.md)). | **Done:** the library loads in ~0.4 s instead of ~15 s. |
+
+### 2.3 Later versions
 
 Ordered by priority.
 
 1. **Flow control:** throttle and rate limit on `rag/ingest_pdf`, concurrency on `rag/query_pdf_ai` (KI-8).
-2. **Document management:** list and delete stored documents from the UI (KI-7).
+2. **Document management:** delete stored documents from the UI (KI-7). Listing, opening and selecting them is done (0.3.0, [ADR-0013](adr/0013-document-library-and-scoped-questions.md)).
 3. **Conversation:** pass recent messages to the query function (KI-6).
 4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
 5. **OCR** for scanned PDFs (KI-3).

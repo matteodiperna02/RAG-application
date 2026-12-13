@@ -4,6 +4,23 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+### Added
+- **Document library** in the sidebar: every document stored in Qdrant, from all sessions, with its chunk count. Click a name to read the document in the preview drawer; uncheck documents to leave them out of questions (**All** / **None**, **↻** to reload). Replaces the "Ingested this session" list. Part of KI-7 ([ADR-0013](docs/adr/0013-document-library-and-scoped-questions.md)).
+- **Questions about selected documents:** optional `doc_ids` and `legacy_sources` on `rag/query_pdf_ai`, applied as a Qdrant filter inside the search, so `top_k` comes from the selected documents.
+- Inngest function `RAG: List documents` (event `rag/list_documents`, step `list-documents`); `QdrantStorage.list_documents()`; `vector_db.scope_filter()`; `search(..., query_filter)`; models `RAGDocument`, `RAGDocumentList`; `rag_client.list_documents()`; `ui/library.py`; `sources.quoted_groups()`.
+
+### Changed
+- **Sources list only the documents the model quoted.** Documents that were retrieved but not quoted are no longer listed under an answer (no more *"retrieved, not quoted"*); the caption still counts the passages retrieved, and the run output is unchanged.
+- Demo screenshots ([docs/demo.md](docs/demo.md)) retaken with 0.3.0 in the light theme, with new ones for ingestion, scoped questions and the library preview; the Inngest dashboard screenshots are unchanged.
+- `/api/inngest` reports 3 functions.
+- **Sidebar redesign:** a brand header and three collapsible sections, **Add documents**, **Library** and **Retrieval** (was "Settings"), styled as cards; library rows with icons, chunk-count badges and a search box from 6 documents; a footer with the backend status and **Clear chat**. The sidebar has a fixed width (340 px): it can be collapsed but no longer resized. *Replace documents with the same name* is a toggle. Long file names in the library are cut with an ellipsis.
+- **Light and dark theme** with an indigo accent in `.streamlit/config.toml` (`[theme.light]`, `[theme.dark]`): choose Light, Dark or System (default) in the ⋮ menu at the top right. The sidebar styles use semi-transparent colours, so they work with both.
+
+### Fixed
+- **Slow page loads and answers:** the UI read run results from the dev server's REST API, which lists a run only ~15 s after it ends, so every page load (library), question and ingestion waited ~15 s more than needed. Results are now read from the dev server's GraphQL API every 0.2 s, with the REST API as fallback: the library loads in ~0.4 s instead of ~15 s ([ADR-0014](docs/adr/0014-poll-runs-through-graphql.md)).
+
 ## [0.2.0] - 2026-12-13
 
 A stable base for building more complete RAG projects: automated tests (KI-10), batched ingestion for large PDFs (KI-2) and reliable document identity (KI-1, KI-4).

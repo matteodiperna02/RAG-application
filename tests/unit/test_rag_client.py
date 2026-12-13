@@ -20,8 +20,18 @@ class FakeResponse:
         return self._payload
 
 
+def no_graphql(monkeypatch):
+    """The dev server's GraphQL API isn't there: the client falls back to the REST API."""
+
+    def fake_post(url, json, timeout):
+        raise requests.ConnectionError("no GraphQL")
+
+    monkeypatch.setattr(rag_client.requests, "post", fake_post)
+
+
 def script(monkeypatch, *runs_sequence):
-    """Make requests.get return, call after call, {"data": runs}; the last item repeats."""
+    """REST path: make requests.get return, call after call, {"data": runs}; the last item repeats."""
+    no_graphql(monkeypatch)
     seen = []
 
     def fake_get(url, timeout):
@@ -34,6 +44,72 @@ def script(monkeypatch, *runs_sequence):
     return seen
 
 
+def script_graphql(monkeypatch, *bodies):
+    """GraphQL path: requests.post returns these bodies one after the other; the last one repeats.
+    requests.get fails the test: the REST API must not be used."""
+    seen = []
+
+    def fake_post(url, json, timeout):
+        seen.append((url, json))
+        return FakeResponse(bodies[min(len(seen), len(bodies)) - 1])
+
+    def fail_get(url, timeout):
+        raise AssertionError("REST API used although GraphQL works")
+
+    monkeypatch.setattr(rag_client.requests, "post", fake_post)
+    monkeypatch.setattr(rag_client.requests, "get", fail_get)
+    monkeypatch.setattr(rag_client.time, "sleep", lambda s: None)
+    return seen
+
+
+def gql_runs(*runs):
+    return {"data": {"event": {"functionRuns": list(runs)}}}
+
+
+NOT_STORED_YET = {"errors": [{"message": "sql: no rows in result set"}], "data": None}
+
+
+# --- GraphQL path (dev server) ----------------------------------------------------------------
+def test_graphql_returns_parsed_output(monkeypatch):
+    seen = script_graphql(
+        monkeypatch,
+        NOT_STORED_YET,
+        gql_runs({"status": "RUNNING", "output": None}),
+        gql_runs({"status": "COMPLETED", "output": '{"ingested": 3}'}),
+    )
+    assert rag_client._wait_for_output("evt-1", timeout_s=5) == {"ingested": 3}
+    assert len(seen) == 3
+    url, body = seen[0]
+    assert url == f"{INNGEST_DEV_URL}/v0/gql"
+    assert body["variables"] == {"id": "evt-1"}
+
+
+def test_graphql_no_run_yet_keeps_waiting(monkeypatch):
+    script_graphql(monkeypatch, gql_runs(), {"data": {"event": None}}, gql_runs({"status": "COMPLETED", "output": "{}"}))
+    assert rag_client._wait_for_output("e", timeout_s=5) == {}
+
+
+def test_graphql_completed_null_output(monkeypatch):
+    script_graphql(monkeypatch, gql_runs({"status": "COMPLETED", "output": "null"}))
+    assert rag_client._wait_for_output("e", timeout_s=5) == {}
+
+
+@pytest.mark.parametrize("status", ["FAILED", "CANCELLED", "SKIPPED"])
+def test_graphql_failed_raises(monkeypatch, status):
+    script_graphql(monkeypatch, gql_runs({"status": status, "output": None}))
+    with pytest.raises(rag_client.RunFailed, match=status.lower()):
+        rag_client._wait_for_output("e", timeout_s=5)
+
+
+def test_graphql_schema_error_falls_back_to_rest(monkeypatch):
+    """Another GraphQL error (e.g. a changed schema): use the REST API for the rest of the wait."""
+    monkeypatch.setattr(rag_client.requests, "post", lambda url, json, timeout: FakeResponse({"errors": [{"message": "Cannot query field"}]}))
+    monkeypatch.setattr(rag_client.requests, "get", lambda url, timeout: FakeResponse({"data": [{"status": "Completed", "output": {"n": 1}}]}))
+    monkeypatch.setattr(rag_client.time, "sleep", lambda s: None)
+    assert rag_client._wait_for_output("e", timeout_s=5) == {"n": 1}
+
+
+# --- REST path (fallback) ---------------------------------------------------------------------
 def test_wait_returns_output_when_completed(monkeypatch):
     seen = script(monkeypatch, [], [{"status": "Running"}], [{"status": "Completed", "output": {"ingested": 3}}])
     assert rag_client._wait_for_output("evt-1", timeout_s=5) == {"ingested": 3}
@@ -41,13 +117,13 @@ def test_wait_returns_output_when_completed(monkeypatch):
     assert seen[0] == f"{INNGEST_DEV_URL}/v1/events/evt-1/runs"
 
 
-@pytest.mark.parametrize("status", rag_client._DONE)
+@pytest.mark.parametrize("status", ["Completed", "Succeeded", "Success", "Finished"])
 def test_wait_accepts_all_done_statuses(monkeypatch, status):
     script(monkeypatch, [{"status": status, "output": {"ok": True}}])
     assert rag_client._wait_for_output("e", timeout_s=5) == {"ok": True}
 
 
-@pytest.mark.parametrize("status", rag_client._FAILED)
+@pytest.mark.parametrize("status", ["Failed", "Cancelled"])
 def test_wait_raises_run_failed(monkeypatch, status):
     script(monkeypatch, [{"status": status}])
     with pytest.raises(rag_client.RunFailed, match=INNGEST_DEV_URL) as exc:
@@ -82,6 +158,7 @@ def test_wait_propagates_http_errors(monkeypatch):
         def raise_for_status(self):
             raise requests.HTTPError("500")
 
+    no_graphql(monkeypatch)
     monkeypatch.setattr(rag_client.requests, "get", lambda url, timeout: Bad({}))
     with pytest.raises(requests.HTTPError):
         rag_client._wait_for_output("e", timeout_s=5)
@@ -135,6 +212,26 @@ def test_ask_sends_question_and_top_k(sent):
     assert rag_client.ask("What is a tree?", top_k=3) == output
     assert calls[0] == ("rag/query_pdf_ai", {"question": "What is a tree?", "top_k": 3})
     assert calls[1] == ("wait", 120)
+
+
+def test_ask_sends_scope_only_when_given(sent):
+    calls, _ = sent
+    rag_client.ask("q", top_k=5, doc_ids=["a" * 64], legacy_sources=["old.pdf"])
+    assert calls[0] == ("rag/query_pdf_ai", {"question": "q", "top_k": 5, "doc_ids": ["a" * 64], "legacy_sources": ["old.pdf"]})
+    rag_client.ask("q", top_k=5, doc_ids=[], legacy_sources=None)
+    assert calls[2] == ("rag/query_pdf_ai", {"question": "q", "top_k": 5})
+
+
+def test_list_documents(sent):
+    calls, output = sent
+    output["documents"] = [{"doc_id": None, "source": "old.pdf", "chunks": 30}]
+    assert rag_client.list_documents() == output["documents"]
+    assert calls[0] == ("rag/list_documents", {})
+    assert calls[1] == ("wait", 60)
+
+
+def test_list_documents_missing_output_is_empty(sent):
+    assert rag_client.list_documents() == []
 
 
 def test_send_uses_inngest_client(monkeypatch):

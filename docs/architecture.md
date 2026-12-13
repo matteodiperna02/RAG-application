@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **System** | RAG-application, version 0.1.0 |
+| **System** | RAG-application, version 0.3.0 |
 | **Scope** | Local, single-user prototype for question answering over PDFs |
 | **Related** | [interfaces.md](interfaces.md) · [configuration.md](configuration.md) · [ADRs](adr/README.md) |
 
@@ -30,7 +30,9 @@ The system lets a user upload PDFs and ask questions about them in natural langu
 | F4 | Answer a question using only the top-k retrieved passages, with k chosen by the user. | `rag/query_pdf_ai` |
 | F5 | Say so when the passages don't contain the answer. | Prompt in `backend/answer.py` |
 | F6 | List the sources of each answer, with pages. | `RAGQueryResult.sources`, `citations` |
-| F7 | Show the exact sentences used as evidence, highlighted in the PDF. | Structured output + `ui/evidence.py` |
+| F7 | Show the exact sentences used as evidence, highlighted in the PDF; only documents the model quoted are shown as sources. | Structured output + `ui/evidence.py`, `ui/sources.quoted_groups` |
+| F8 | List every stored document and open it. | `rag/list_documents` + sidebar **Library** |
+| F9 | Ask a question about selected documents only. | `doc_ids` / `legacy_sources` on `rag/query_pdf_ai` → Qdrant filter |
 
 ### 2.2 Quality attributes
 
@@ -88,10 +90,10 @@ OpenAI is the only remote dependency. Everything else runs locally.
 |---|---|---|---|
 | Streamlit UI | Streamlit 1.68 | 8501 | Upload, chat, source preview with highlighted evidence. Sends events and polls run results. |
 | Inngest dev server | `inngest-cli` (Node) | 8288 | Receives events, invokes functions, stores step state, retries, runs the LLM call for `step.ai.infer`, dashboard. |
-| FastAPI app | FastAPI + uvicorn | 8000 | Hosts the two Inngest functions at `/api/inngest`. No other endpoints. |
+| FastAPI app | FastAPI + uvicorn | 8000 | Hosts the three Inngest functions at `/api/inngest`. No other endpoints. |
 | Qdrant | Docker `qdrant/qdrant` | 6333 | Vector storage and cosine similarity search. |
 
-**Communication rule:** the UI never calls the FastAPI app. All work goes through Inngest events, and results are read from the Inngest REST API (`GET /v1/events/{event_id}/runs`). See [ADR-0006](adr/0006-ui-talks-to-backend-through-inngest.md).
+**Communication rule:** the UI never calls the FastAPI app. All work goes through Inngest events, and results are read from the dev server's GraphQL API, with the REST API (`GET /v1/events/{event_id}/runs`) as fallback. See [ADR-0006](adr/0006-ui-talks-to-backend-through-inngest.md) and [ADR-0014](adr/0014-poll-runs-through-graphql.md).
 
 **Shared filesystem:** the UI saves uploads to `uploads/<doc_id>/<file name>` and sends the **absolute path** in the event. The backend opens that path, so both must run on the same machine (see [known-issues.md](known-issues.md)).
 
@@ -103,7 +105,7 @@ OpenAI is the only remote dependency. Everything else runs locally.
 src/rag_application/
 ├── config.py               shared settings
 ├── backend/
-│   ├── main.py             FastAPI app, Inngest client, the two functions
+│   ├── main.py             FastAPI app, Inngest client, the three functions
 │   ├── answer.py           prompt, answer JSON schema, answer parsing
 │   ├── data_loader.py      load_and_chunk_pdf(), embed_texts()
 │   ├── vector_db.py        QdrantStorage, point_id(), stale_points_filter()
@@ -112,6 +114,7 @@ src/rag_application/
     ├── app.py              Streamlit page
     ├── rag_client.py       Inngest transport (send + poll)
     ├── evidence.py         locate and render quotes in a PDF
+    ├── library.py          stored documents: keys, labels, which ones a question is about
     ├── sources.py          map a source to a file; group citations by document; choose what to highlight
     └── uploads.py          uploads/<doc_id>/<name>: save, find conflicts, remove replaced versions
 ```
@@ -122,12 +125,13 @@ src/rag_application/
 | `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
 | `backend/answer.py` | `ANSWER_FORMAT` JSON schema, `SYSTEM_PROMPT`, `build_user_prompt(question, citations)`, `parse_answer(content) → (answer, evidence)`, `attach_quotes(citations, evidence)`. Pure functions. | `custom_types` |
 | `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, doc_id)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
-| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine) and the keyword payload indexes on `doc_id` and `source`, `upsert(ids, vectors, payloads)`, `count(filter)`, `delete(filter) → n`, `search(vector, top_k) → {contexts, sources, citations}`. `point_id(doc_id, i)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points to remove before storing a document. | `qdrant-client` |
-| `backend/custom_types.py` | `RAGIngestPlan`, `RAGDeleteResult`, `RAGUpsertResult`, `RAGIngestResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
-| `ui/app.py` | Backend health check, sidebar (upload, ingest, top-k, clear chat), chat history in `st.session_state`, sources list and evidence preview drawer. | `rag_client`, `evidence`, `sources`, `streamlit` |
+| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine) and the keyword payload indexes on `doc_id` and `source`, `upsert(ids, vectors, payloads)`, `count(filter)`, `delete(filter) → n`, `list_documents() → [{doc_id, source, chunks}]`, `search(vector, top_k, filter) → {contexts, sources, citations}`. `scope_filter(doc_ids, legacy_sources)`: the filter that limits a search to some documents. `point_id(doc_id, i)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points to remove before storing a document. | `qdrant-client` |
+| `backend/custom_types.py` | `RAGDocument`, `RAGDocumentList`, `RAGIngestPlan`, `RAGDeleteResult`, `RAGUpsertResult`, `RAGIngestResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
+| `ui/app.py` | Backend health check, sidebar (upload, ingest, library with selection and preview, top-k, clear chat), chat history in `st.session_state`, sources list and evidence preview drawer. | `rag_client`, `evidence`, `sources`, `streamlit` |
 | `ui/sources.py` | `find_source_file(source, doc_id)`: the PDF on disk for a stored source. `group_citations(citations, sources)`: one group per document, labelled with a short `doc_id` when two share a name. `evidence_snippets(citations)`: the quotes to highlight, or the passages if the file wasn't quoted. No Streamlit code. | `config` |
+| `ui/library.py` | `doc_key(doc)`, `doc_label(doc, docs)`, `scope(docs, selected) → {doc_ids, legacy_sources}` (`{}` when all are selected). No Streamlit code. | `sources` |
 | `ui/uploads.py` | `save_upload(data, name) → (doc_id, path)`, `same_name_conflicts(files)`, `remove_other_versions(name, keep_doc_id)`. No Streamlit code. | `config` |
-| `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_name, replace)`, `ask(question, top_k)`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
+| `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_name, replace)`, `ask(question, top_k, doc_ids, legacy_sources)`, `list_documents()`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
 | `ui/evidence.py` | `find_evidence(path, [(page, text)]) → Evidence`: fuzzy word-level matching of quotes against PyMuPDF words, returns the matched word boxes; `render_crop` / `render_page` draw them highlighted at any scale. No Streamlit code. | `pymupdf` |
 
 Dependency rule: `backend` and `ui` never import each other ([ADR-0009](adr/0009-single-package-src-layout.md)).
@@ -182,11 +186,15 @@ User   UI          rag_client    Inngest          backend: RAG: Query PDF       
  │ click a source → evidence.find_evidence(PDF, quotes) → highlighted crops (no backend call)   │               │
 ```
 
-1. **`embed-and-search`:** the question is embedded with the same model used at ingest, and Qdrant returns the `top_k` nearest chunks as `RAGSearchResult`.
+1. **`embed-and-search`:** the question is embedded with the same model used at ingest, and Qdrant returns the `top_k` nearest chunks as `RAGSearchResult`. If the event has `doc_ids` or `legacy_sources` (the documents checked in the library), the search runs only on those documents' points [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
 2. **Prompt:** the passages are numbered `[1] (source, page N)`; the model must answer only from them and return, for each sentence it relied on, the passage number and a verbatim quote.
 3. **`llm-answer`:** `ctx.step.ai.infer` with the OpenAI adapter, `gpt-4o-mini`, `max_tokens=1024`, `temperature=0.2`, `response_format=ANSWER_FORMAT` (strict JSON schema) ([ADR-0007](adr/0007-structured-answer-with-evidence.md)). The Inngest server sends the request, so it appears in the trace with its prompt, response and token usage.
 4. **Post-processing:** the JSON is parsed (if parsing fails, the raw text becomes the answer and evidence is empty), and each quote is attached to its passage's `RAGCitation.quotes`. Invalid passage numbers are ignored.
-5. **Evidence rendering** happens only in the UI, when the user opens a source ([ADR-0008](adr/0008-evidence-highlighting-in-the-ui.md)).
+5. **Evidence rendering** happens only in the UI, when the user opens a source ([ADR-0008](adr/0008-evidence-highlighting-in-the-ui.md)). The UI lists as sources only the documents the model quoted.
+
+### 6.3 Library: event `rag/list_documents`
+
+The UI sends it on first load, after each ingestion and on **↻**. One step, `list-documents`, scrolls the collection (payload `doc_id` and `source` only, 1000 points per request) and returns `{"documents": [{doc_id, source, chunks}]}`, sorted by name. The UI keeps the list in `session_state`; each document has a checkbox (searched or not) and opens in the preview drawer [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
 
 ---
 
@@ -254,4 +262,8 @@ Recorded in [adr/](adr/README.md):
 | [0007](adr/0007-structured-answer-with-evidence.md) | Structured JSON answer with verbatim evidence |
 | [0008](adr/0008-evidence-highlighting-in-the-ui.md) | Locate and highlight evidence in the UI with PyMuPDF |
 | [0009](adr/0009-single-package-src-layout.md) | One `src/` package with `backend` and `ui` subpackages |
+| [0010](adr/0010-batched-ingestion-steps.md) | Ingest in batches, one Inngest step per batch |
 | [0011](adr/0011-testing-strategy.md) | Automated tests: pytest, three levels, no network by default |
+| [0012](adr/0012-content-hash-document-identity.md) | A document is identified by the hash of its bytes |
+| [0013](adr/0013-document-library-and-scoped-questions.md) | Document library through Inngest, questions scoped by a Qdrant filter |
+| [0014](adr/0014-poll-runs-through-graphql.md) | Poll run results through the dev server's GraphQL API |

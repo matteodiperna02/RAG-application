@@ -23,6 +23,15 @@ class RAGIngestResult(pydantic.BaseModel):
     ingested: int  # chunks stored
     deleted: int  # points removed: an earlier copy of this document, and same-name documents with replace
 
+class RAGDocument(pydantic.BaseModel):
+    """One stored document, as listed in the library."""
+    doc_id: str | None  # None for documents ingested by 0.1.0
+    source: str
+    chunks: int
+
+class RAGDocumentList(pydantic.BaseModel):
+    documents: list[RAGDocument]
+
 class RAGCitation(pydantic.BaseModel):
     """One retrieved passage: where it comes from and its text."""
     doc_id: str | None = None  # None for chunks ingested by 0.1.0

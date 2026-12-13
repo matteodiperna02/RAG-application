@@ -5,6 +5,8 @@ import pytest
 from rag_application.backend.custom_types import (
     RAGCitation,
     RAGDeleteResult,
+    RAGDocument,
+    RAGDocumentList,
     RAGIngestPlan,
     RAGIngestResult,
     RAGQueryResult,
@@ -18,6 +20,7 @@ CITATION = RAGCitation(doc_id=SHA, source="a.pdf", page=2, text="A tree.", quote
 MODELS = [
     RAGIngestPlan(doc_id=SHA, source_name="a.pdf", replace=True, num_chunks=250, num_pages=40, batch_size=100),
     RAGDeleteResult(deleted=7),
+    RAGDocumentList(documents=[RAGDocument(doc_id=SHA, source="a.pdf", chunks=3), RAGDocument(doc_id=None, source="old.pdf", chunks=30)]),
     RAGUpsertResult(ingested=100),
     RAGIngestResult(doc_id=SHA, source_name="a.pdf", ingested=250, deleted=7),
     RAGSearchResult(contexts=["A tree."], sources=["a.pdf"], citations=[CITATION]),

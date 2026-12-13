@@ -1,6 +1,6 @@
 """Which file a source maps to, and what to highlight in it (ui/sources.py)."""
 
-from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations
+from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations, quoted_groups
 
 
 def test_evidence_snippets_prefers_quotes():
@@ -103,3 +103,12 @@ def test_group_citations_keeps_sources_without_citations():
 
 def test_group_citations_uses_file_name_of_absolute_sources():
     assert group_citations([cit("/data/x/report.pdf")])[0].name == "report.pdf"
+
+
+def test_quoted_groups_drops_documents_not_quoted():
+    groups = group_citations([cit("graph.pdf", A, quotes=["q"]), cit("fact-sheet.pdf"), cit("other.pdf", B)])
+    assert [g.name for g in quoted_groups(groups)] == ["graph.pdf"]
+
+
+def test_quoted_groups_none_quoted():
+    assert quoted_groups(group_citations([cit("a.pdf", A), cit("b.pdf", B)])) == []

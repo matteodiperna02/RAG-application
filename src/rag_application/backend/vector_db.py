@@ -6,7 +6,10 @@ from qdrant_client.models import (
     FieldCondition,
     Filter,
     FilterSelector,
+    IsEmptyCondition,
+    MatchAny,
     MatchValue,
+    PayloadField,
     PayloadSchemaType,
     PointStruct,
     VectorParams,
@@ -16,6 +19,7 @@ from rag_application.config import EMBED_DIM, QDRANT_COLLECTION, QDRANT_URL
 
 # Payload fields used in filters: keyword indexes keep the filtered delete fast on large collections
 INDEXED_FIELDS = ("doc_id", "source")
+SCROLL_PAGE = 1000  # points read per request by list_documents
 
 
 def point_id(doc_id: str, chunk_index: int) -> str:
@@ -39,6 +43,27 @@ def stale_points_filter(doc_id: str, source: str, replace: bool) -> Filter:
         return Filter(must=[same_doc])
     same_name = FieldCondition(key="source", match=MatchValue(value=source))
     return Filter(should=[same_doc, same_name])
+
+
+def scope_filter(doc_ids: list[str] | None = None, legacy_sources: list[str] | None = None) -> Filter | None:
+    """Limit a search to some documents (ADR-0013); None when both lists are empty: search everything.
+
+    `doc_ids`: documents ingested since 0.2.0. `legacy_sources`: names of documents ingested by 0.1.0,
+    matched only on points without `doc_id`, so a newer document with the same name isn't included.
+    """
+    conditions = []
+    if doc_ids:
+        conditions.append(FieldCondition(key="doc_id", match=MatchAny(any=list(doc_ids))))
+    if legacy_sources:
+        conditions.append(
+            Filter(
+                must=[
+                    FieldCondition(key="source", match=MatchAny(any=list(legacy_sources))),
+                    IsEmptyCondition(is_empty=PayloadField(key="doc_id")),
+                ]
+            )
+        )
+    return Filter(should=conditions) if conditions else None
 
 
 class QdrantStorage:
@@ -77,10 +102,33 @@ class QdrantStorage:
             self.client.delete(self.collection, points_selector=FilterSelector(filter=query_filter), wait=True)
         return n
 
-    def search(self, query_vector, top_k: int = 5):
+    def list_documents(self) -> list[dict]:
+        """One entry per stored document: {"doc_id", "source", "chunks"}, sorted by name, then doc_id.
+
+        Documents ingested by 0.1.0 have no doc_id: they're grouped by name, with doc_id None.
+        Reads only the payload fields doc_id and source, SCROLL_PAGE points per request.
+        """
+        counts: dict[tuple[str | None, str], int] = {}
+        offset = None
+        while True:
+            points, offset = self.client.scroll(
+                self.collection, limit=SCROLL_PAGE, offset=offset, with_payload=["doc_id", "source"], with_vectors=False
+            )
+            for p in points:
+                payload = p.payload or {}
+                key = (payload.get("doc_id"), payload.get("source", ""))
+                counts[key] = counts.get(key, 0) + 1
+            if offset is None:
+                break
+        docs = [{"doc_id": d, "source": s, "chunks": n} for (d, s), n in counts.items()]
+        return sorted(docs, key=lambda d: (d["source"].lower(), d["doc_id"] or ""))
+
+    def search(self, query_vector, top_k: int = 5, query_filter: Filter | None = None):
+        """The top_k chunks most similar to the vector, among the points matching `query_filter` (all if None)."""
         results = self.client.query_points(
             collection_name=self.collection,
             query=query_vector,
+            query_filter=query_filter,
             with_payload=True,
             limit=top_k,
         ).points
