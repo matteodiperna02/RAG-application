@@ -44,19 +44,23 @@ Keeping transport and PDF logic out of `app.py` means they can be tested, or reu
 | Key | Content |
 |---|---|
 | `messages` | Chat history: `{"role", "content", "sources", "num_contexts", "citations", "error"}` |
-| `documents` | File name → number of chunks, for files ingested in this session |
+| `documents` | `doc_id` → `{"name", "chunks"}`, for files ingested in this session. Two documents with the same name are listed with a short `doc_id`. |
 | `uploader_key` | Incremented after a successful ingest, to reset the file uploader |
 
 ### 3.2 Page structure, in execution order
 
 1. **Backend check:** if `rag_client.is_dev_server_up()` is false, show the error and the start commands, then `st.stop()`.
-2. **Sidebar → Documents:** file uploader (PDF only, multiple files) and **Ingest** button. `ingest(files)` saves each file to `UPLOADS_DIR / <name>`, calls `rag_client.ingest_pdf(path, source_id=<name>)` inside an `st.status` box, then shows a toast and resets the uploader.
+2. **Sidebar → Documents:** file uploader (PDF only, multiple files), the checkbox **Replace documents with the same name** (default on) and the **Ingest** button. `ingest(files, replace)`:
+   - with *Replace* on, refuses an upload holding two different files with the same name (`uploads.same_name_conflicts`), since the last one would remove the others;
+   - saves each file to `UPLOADS_DIR / <doc_id> / <name>` (`uploads.save_upload`; `doc_id` is the SHA-256 of the bytes, the same value the backend computes) and calls `rag_client.ingest_pdf(path, source_name=<name>, replace=replace)` inside an `st.status` box;
+   - with *Replace* on, deletes the other PDFs with that name from `uploads/` (`uploads.remove_other_versions`) and says when a previous version was replaced. A PDF without text is reported as a warning ("no text found"), and also says if it removed the previous version;
+   - then shows a toast and resets the uploader.
 3. **Sidebar → Settings:** **Passages to retrieve** slider (1–20, default `DEFAULT_TOP_K`) and **Clear chat**.
 4. **Main area:** title, hint when the chat is empty, the history, and `st.chat_input`. A new question calls `rag_client.ask(question, top_k)` under a spinner, and the reply (or the error) is appended to `messages`.
 
 ### 3.3 Sources and preview
 
-`render_sources` groups the citations by file. Files the model quoted come first and show the quoted pages; files that were only retrieved are marked *"retrieved, not quoted"*. `find_source_file` (in `ui/sources.py`) maps the stored `source` to a file: an absolute path if it exists, otherwise `UPLOADS_DIR / <name>`.
+`render_sources` groups the citations by **document** with `group_citations` (in `ui/sources.py`): by `doc_id`, or by name for points stored by 0.1.0. Two documents with the same name are two lines, labelled `report.pdf · 3f2a9c`. Files the model quoted come first and show the quoted pages; files that were only retrieved are marked *"retrieved, not quoted"*. `find_source_file(source, doc_id)` maps a group to its file: `UPLOADS_DIR / <doc_id> / <name>` when there's a `doc_id` (that exact version or nothing), otherwise an absolute path if it exists, then `UPLOADS_DIR / <name>`.
 
 Clicking a source opens `open_preview`: a dialog shown as a right-hand drawer (`st.dialog(position="right")`, initial width `PREVIEW_WIDTH`, resizable by the user) with:
 
@@ -73,14 +77,14 @@ Changes inside the drawer rerun only the drawer, because a dialog behaves like a
 
 What gets highlighted (`evidence_snippets`, in `ui/sources.py`): the model's quotes from that file, or, if it quoted nothing from it, the full retrieved passages. Both helpers have no Streamlit code, so they are unit tested (`tests/unit/test_sources.py`).
 
-The dialog is built only on click, so PDFs aren't rendered for every message on every rerun. `locate_evidence` is cached on the path, the file's modification time and the snippets, so re-uploading a file with the same name renders it again.
+The dialog is built only on click, so PDFs aren't rendered for every message on every rerun. `locate_evidence` is cached on the path, the file's modification time and the snippets. Since each version of a file has its own folder, a new version never reuses the cache of an old one.
 
 ---
 
 ## 4. `rag_client.py`: talking to the backend
 
 ```
-ingest_pdf(path, source_id) ── send "rag/ingest_pdf" ──┐
+ingest_pdf(path, name, …) ─── send "rag/ingest_pdf" ──┐
 ask(question, top_k) ───────── send "rag/query_pdf_ai" ┤──▶ event_id ──▶ poll GET /v1/events/{id}/runs (every 0.5 s)
                                                        │                    ├─ Completed → return output
                                                        │                    ├─ Failed / Cancelled → RunFailed
@@ -90,7 +94,7 @@ ask(question, top_k) ───────── send "rag/query_pdf_ai" ┤─�
 | Function | Timeout | Returns |
 |---|---|---|
 | `is_dev_server_up()` | 2 s | `True` if `INNGEST_DEV_URL` answers |
-| `ingest_pdf(path, source_id)` | 300 s | `output["ingested"]` |
+| `ingest_pdf(path, source_name, replace=True)` | 1800 s | the whole run output (`doc_id`, `source_name`, `ingested`, `deleted`) |
 | `ask(question, top_k)` | 120 s | the whole run output (`answer`, `sources`, `num_contexts`, `citations`) |
 
 Events go through the Inngest SDK client (`app_id` from `config.py`, dev mode). Why the UI doesn't call the backend directly: [ADR-0006](../adr/0006-ui-talks-to-backend-through-inngest.md).

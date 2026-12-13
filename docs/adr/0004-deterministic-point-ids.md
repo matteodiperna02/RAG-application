@@ -1,7 +1,9 @@
 # 0004. Deterministic point IDs for idempotent ingestion
 
-- **Status:** Accepted
+- **Status:** Accepted, input amended by [0012](0012-content-hash-document-identity.md)
 - **Date:** 2026-12-08
+
+> **Amended by [ADR-0012](0012-content-hash-document-identity.md) (2026-12-13):** the formula is unchanged, but its input is now the document's `doc_id` (the SHA-256 of the PDF), not the file name. Ingestion deletes a document's earlier points before storing new ones, so the KI-1 and KI-4 consequences below are resolved.
 
 ## Context
 Users re-upload the same file, and Inngest may retry the upsert step. Random IDs would create duplicate chunks, which would then crowd the top-k results.

@@ -24,3 +24,10 @@ def test_point_id_differs_by_source_and_index():
 
 def test_point_id_is_valid_uuid5():
     assert uuid.UUID(point_id("a.pdf", 0)).version == 5
+
+
+def test_point_id_from_content_hash_differs_from_file_name():
+    """Since ADR-0012 the input is the document's SHA-256, so 0.1.0 points get new IDs when re-ingested."""
+    sha = "ab" * 32
+    assert point_id(sha, 0) != point_id("GraphTheory.pdf", 0)
+    assert point_id(sha, 0) == point_id(sha, 0)

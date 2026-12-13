@@ -53,10 +53,15 @@ def _wait_for_output(event_id: str, timeout_s: float, poll_s: float = 0.5) -> di
     raise TimeoutError(f"no result after {timeout_s:.0f}s (last status: {status or 'not started'})")
 
 
-def ingest_pdf(path: Path, source_id: str, timeout_s: float = 1800) -> int:
-    """Index a PDF and return how many chunks were stored. Large PDFs can take several minutes."""
-    event_id = _send("rag/ingest_pdf", {"pdf_path": str(path.resolve()), "source_id": source_id})
-    return _wait_for_output(event_id, timeout_s).get("ingested", 0)
+def ingest_pdf(path: Path, source_name: str, replace: bool = True, timeout_s: float = 1800) -> dict:
+    """Index a PDF. Large PDFs can take several minutes.
+
+    `replace`: also remove the stored documents with the same name (ADR-0012).
+    Returns the run output {"doc_id", "source_name", "ingested", "deleted"}; missing counts are 0.
+    """
+    data = {"pdf_path": str(path.resolve()), "source_name": source_name, "replace": replace}
+    out = _wait_for_output(_send("rag/ingest_pdf", data), timeout_s)
+    return {"ingested": 0, "deleted": 0, **out}
 
 
 def ask(question: str, top_k: int, timeout_s: float = 120) -> dict:

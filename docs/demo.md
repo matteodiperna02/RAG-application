@@ -64,7 +64,7 @@ Function details: app, trigger `rag/ingest_pdf`, default retries (4) and concurr
 
 ![RAG: Ingest PDF details](images/demo/08-inngest-ingest-function.png)
 
-**Invoke** with the PDF path as event data (`source_id` is optional and defaults to the path):
+**Invoke** with the PDF path as event data (`source_name` is optional and defaults to the file name; `replace` defaults to `true`). The screenshot was taken with 0.1.0, which named the field `source_id`; that name is still accepted:
 
 ![Invoking RAG: Ingest PDF with pdf_path](images/demo/09-inngest-invoke-ingest.png)
 

@@ -11,7 +11,7 @@ Inngest is a **workflow engine that runs your code when events happen**.
 You don't call your functions directly. Something sends an **event**, which is a named message with some data, for example:
 
 ```json
-{ "name": "rag/ingest_pdf", "data": { "pdf_path": "/abs/path/uploads/report.pdf", "source_id": "report.pdf" } }
+{ "name": "rag/ingest_pdf", "data": { "pdf_path": "/abs/path/uploads/3f2a…/report.pdf", "source_name": "report.pdf", "replace": true } }
 ```
 
 Inngest receives the event and runs every function that listens for that name. While the function runs, Inngest provides:
@@ -84,10 +84,12 @@ inngest_client = inngest.Inngest(
 @inngest_client.create_function(
     fn_id="RAG: Ingest PDF",
     trigger=inngest.TriggerEvent(event="rag/ingest_pdf"),
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.source_name")],
 )
 async def rag_ingest_pdf(ctx: inngest.Context):
     ...
     plan = await ctx.step.run("load-and-chunk", _load, output_type=RAGIngestPlan)
+    removed = await ctx.step.run("delete-old", _delete_old, plan, output_type=RAGDeleteResult)
 
     ingested = 0
     for n, start in enumerate(range(0, plan.num_chunks, plan.batch_size), start=1):
@@ -95,13 +97,18 @@ async def rag_ingest_pdf(ctx: inngest.Context):
             f"embed-and-upsert-{n}", _upsert_batch, plan, start, output_type=RAGUpsertResult
         )
         ingested += batch.ingested
-    return RAGUpsertResult(ingested=ingested).model_dump()
+    return RAGIngestResult(
+        doc_id=plan.doc_id, source_name=plan.source_name, ingested=ingested, deleted=removed.deleted
+    ).model_dump()
 ```
 
 | Step | What it does |
 |---|---|
-| `load-and-chunk` | Reads `pdf_path` and `source_id` from `ctx.event.data`, hashes the file, extracts the text page by page and splits it into chunks, keeping the page number of each one. Returns a `RAGIngestPlan` with the counts only: the chunk texts of a large PDF would exceed Inngest's limit on step output size. |
-| `embed-and-upsert-N` | One step per batch of 100 chunks. Takes its chunks from the parse cached in the backend process (`load_and_chunk_pdf_cached`, keyed by file hash), embeds them in one OpenAI request, builds one deterministic ID and one payload `{source, page, text}` per chunk, and upserts them into Qdrant. |
+| `load-and-chunk` | Reads `pdf_path`, `source_name` and `replace` from `ctx.event.data`, hashes the file (the hash is the document's `doc_id`), extracts the text page by page and splits it into chunks, keeping the page number of each one. Returns a `RAGIngestPlan` with the counts only: the chunk texts of a large PDF would exceed Inngest's limit on step output size. |
+| `delete-old` | Deletes, in one filtered request, the points of an earlier copy of the same document and, with `replace`, of every other document with the same name. Its output is saved like any step's, so batch retries don't run it again ([ADR-0012](../adr/0012-content-hash-document-identity.md)). |
+| `embed-and-upsert-N` | One step per batch of 100 chunks. Takes its chunks from the parse cached in the backend process (`load_and_chunk_pdf_cached`, keyed by file hash), embeds them in one OpenAI request, builds one deterministic ID (from `doc_id` and the chunk index) and one payload `{doc_id, source, chunk_index, page, text}` per chunk, and upserts them into Qdrant. |
+
+**Concurrency.** `concurrency=[inngest.Concurrency(limit=1, key="event.data.source_name")]` lets only one ingestion per file name run at a time; the others wait in the queue. Without it, two uploads of `report.pdf` could interleave, and one run's `delete-old` could remove the points the other has just stored.
 
 If a batch fails (for example an OpenAI rate limit), Inngest retries **only that batch**: the saved outputs of `load-and-chunk` and of the batches already done are reused. Each step re-runs the function from the top and replays the saved outputs, so a step ID must be stable between runs: `embed-and-upsert-N` depends only on the plan. If uvicorn restarted in the meantime, the cache is empty and the next batch parses the PDF once more; if the file itself changed, its hash no longer matches and the batch fails with a `NonRetriableError`.
 
@@ -217,8 +224,8 @@ Then open http://localhost:8288.
 
 ### 6.2 Running the functions by hand
 
-1. Dashboard → **Functions** → `RAG: Ingest PDF` → **Invoke**, with data `{"pdf_path": "/absolute/path/to/file.pdf", "source_id": "file.pdf"}`.
-2. Dashboard → **Runs**: the run shows the steps `load-and-chunk` and `embed-and-upsert-1` (one more per extra 100 chunks) and the output `{"ingested": N}`.
+1. Dashboard → **Functions** → `RAG: Ingest PDF` → **Invoke**, with data `{"pdf_path": "/absolute/path/to/file.pdf", "source_name": "file.pdf", "replace": true}`.
+2. Dashboard → **Runs**: the run shows the steps `load-and-chunk`, `delete-old` and `embed-and-upsert-1` (one more per extra 100 chunks) and the output `{"doc_id": "…", "source_name": "file.pdf", "ingested": N, "deleted": M}`.
 3. Invoke `RAG: Query PDF` with `{"question": "...", "top_k": 5}`. The run shows `embed-and-search`, the AI step `llm-answer` (expand it to see the prompt and the model's JSON) and the final output.
 
 ### 6.3 Reading a run
@@ -235,12 +242,12 @@ Then open http://localhost:8288.
 
 ## 7. Flow control and production
 
-Not configured yet ([known-issues.md](../known-issues.md), KI-8). The SDK supports, as arguments to `create_function`:
+Only one setting is used so far: the per-name `concurrency` of `RAG: Ingest PDF` (§ 3.2). Throttling and rate limits aren't configured yet ([known-issues.md](../known-issues.md), KI-8). The SDK supports, as arguments to `create_function`:
 
 | Option | Example | Effect |
 |---|---|---|
 | `throttle` | `inngest.Throttle(limit=2, period=timedelta(minutes=1))` | At most 2 runs start per minute; the rest wait. |
-| `rate_limit` | `inngest.RateLimit(limit=1, period=timedelta(hours=4), key="event.data.source_id")` | At most one run per `source_id` every 4 hours; extra events are dropped. |
+| `rate_limit` | `inngest.RateLimit(limit=1, period=timedelta(hours=4), key="event.data.source_name")` | At most one run per `source_name` every 4 hours; extra events are dropped. |
 | `concurrency` | `[inngest.Concurrency(limit=5)]` | At most 5 runs at the same time. |
 | `retries` | `retries=3` | Retries per step (default 4, so up to 5 attempts). |
 

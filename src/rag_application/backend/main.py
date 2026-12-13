@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from fastapi import FastAPI
 import inngest
 import inngest.fast_api
@@ -6,9 +7,16 @@ from inngest.experimental import ai
 import os
 from rag_application.config import DEFAULT_TOP_K, EMBED_BATCH_SIZE, INNGEST_APP_ID, LLM_MAX_TOKENS, LLM_MODEL, LLM_TEMPERATURE
 from rag_application.backend.data_loader import embed_texts, file_sha256, load_and_chunk_pdf_cached
-from rag_application.backend.vector_db import QdrantStorage, point_id
+from rag_application.backend.vector_db import QdrantStorage, point_id, stale_points_filter
 from rag_application.backend.answer import ANSWER_FORMAT, SYSTEM_PROMPT, attach_quotes, build_user_prompt, parse_answer
-from rag_application.backend.custom_types import RAGQueryResult, RAGIngestPlan, RAGSearchResult, RAGUpsertResult
+from rag_application.backend.custom_types import (
+    RAGDeleteResult,
+    RAGIngestPlan,
+    RAGIngestResult,
+    RAGQueryResult,
+    RAGSearchResult,
+    RAGUpsertResult,
+)
 
 inngest_client = inngest.Inngest(
     app_id=INNGEST_APP_ID,
@@ -20,36 +28,53 @@ inngest_client = inngest.Inngest(
 @inngest_client.create_function(
     fn_id="RAG: Ingest PDF",
     trigger=inngest.TriggerEvent(event="rag/ingest_pdf"),
+    # One ingestion at a time per name: otherwise one run's `delete-old` could remove the points
+    # another run with the same name has just stored (ADR-0012)
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.source_name")],
 )
 
 async def rag_ingest_pdf(ctx: inngest.Context):
-    pdf_path = ctx.event.data["pdf_path"]
-    source_id = ctx.event.data.get("source_id", pdf_path)
+    data = ctx.event.data
+    pdf_path = data["pdf_path"]
+    # `source_id` is the 0.1.0 name of the field, still accepted
+    source_name = data.get("source_name") or data.get("source_id") or Path(pdf_path).name
+    replace = bool(data.get("replace", True))
 
     def _load() -> RAGIngestPlan:
         # Returns only counts: the chunk texts of a large PDF would exceed Inngest's step output limit
-        file_hash = file_sha256(pdf_path)
-        chunks, pages = load_and_chunk_pdf_cached(pdf_path, file_hash)
+        doc_id = file_sha256(pdf_path)  # the document's identity: the hash of its bytes (ADR-0012)
+        chunks, pages = load_and_chunk_pdf_cached(pdf_path, doc_id)
         return RAGIngestPlan(
-            source_id=source_id,
-            file_hash=file_hash,
+            doc_id=doc_id,
+            source_name=source_name,
+            replace=replace,
             num_chunks=len(chunks),
             num_pages=len(set(pages)),
             batch_size=EMBED_BATCH_SIZE,
         )
 
+    def _delete_old(plan: RAGIngestPlan) -> RAGDeleteResult:
+        # Before storing: an earlier copy of this document (possibly with more chunks: KI-1) and,
+        # with replace, every other document with the same name (KI-4)
+        query_filter = stale_points_filter(plan.doc_id, plan.source_name, plan.replace)
+        return RAGDeleteResult(deleted=QdrantStorage().delete(query_filter))
+
     def _upsert_batch(plan: RAGIngestPlan, start: int) -> RAGUpsertResult:
-        if file_sha256(pdf_path) != plan.file_hash:
+        if file_sha256(pdf_path) != plan.doc_id:
             raise inngest.NonRetriableError(f"{pdf_path} changed during ingestion; ingest it again")
-        chunks, pages = load_and_chunk_pdf_cached(pdf_path, plan.file_hash)  # parsed again only after a restart
+        chunks, pages = load_and_chunk_pdf_cached(pdf_path, plan.doc_id)  # parsed again only after a restart
         end = min(start + plan.batch_size, plan.num_chunks)
         vecs = embed_texts(list(chunks[start:end]))
-        ids = [point_id(plan.source_id, i) for i in range(start, end)]
-        payloads = [{"source": plan.source_id, "page": pages[i], "text": chunks[i]} for i in range(start, end)]
+        ids = [point_id(plan.doc_id, i) for i in range(start, end)]
+        payloads = [
+            {"doc_id": plan.doc_id, "source": plan.source_name, "chunk_index": i, "page": pages[i], "text": chunks[i]}
+            for i in range(start, end)
+        ]
         QdrantStorage().upsert(ids, vecs, payloads)
         return RAGUpsertResult(ingested=end - start)
 
     plan = await ctx.step.run("load-and-chunk", _load, output_type=RAGIngestPlan)
+    removed = await ctx.step.run("delete-old", _delete_old, plan, output_type=RAGDeleteResult)
 
     # One step per batch: a failed batch is retried alone, and finished batches are not redone
     ingested = 0
@@ -58,7 +83,9 @@ async def rag_ingest_pdf(ctx: inngest.Context):
             f"embed-and-upsert-{n}", _upsert_batch, plan, start, output_type=RAGUpsertResult
         )
         ingested += batch.ingested
-    return RAGUpsertResult(ingested=ingested).model_dump()
+    return RAGIngestResult(
+        doc_id=plan.doc_id, source_name=plan.source_name, ingested=ingested, deleted=removed.deleted
+    ).model_dump()
 
 @inngest_client.create_function(
     fn_id="RAG: Query PDF", 

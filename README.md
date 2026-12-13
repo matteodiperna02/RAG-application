@@ -36,9 +36,9 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 | **PDF ingestion** | Upload one or more PDFs (up to 50 MB each, hundreds of pages) from the browser. Each one is split into chunks, embedded and stored in a vector database in batches of 100, with the page number of every chunk. |
 | **Grounded answers** | Questions are answered by `gpt-4o-mini` using only the top-k most similar passages (k is adjustable from 1 to 20). If the passages don't contain the answer, the model says so. |
 | **Sources and evidence** | Each answer lists the source files and pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. |
-| **Idempotent re-ingestion** | Re-uploading the same file overwrites its chunks instead of duplicating them. |
+| **Document identity** | A document is identified by the hash of its bytes, not its name. Re-uploading the same file never duplicates it, and a new version leaves no stale chunks behind. With **Replace documents with the same name** on, a new file replaces the stored one with that name; off, both are kept and listed apart. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
-| **Automated tests** | `uv run pytest` runs about 160 tests in about 2 seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
+| **Automated tests** | `uv run pytest` runs about 210 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
 
 ---
 
@@ -108,7 +108,8 @@ RAG-application/
 │       ├── app.py                  #     Sidebar, chat, source preview panel
 │       ├── rag_client.py           #     Sends Inngest events and polls run results
 │       ├── evidence.py             #     Finds and highlights quotes in a PDF (PyMuPDF)
-│       └── sources.py              #     Maps a source to its PDF; chooses what to highlight
+│       ├── sources.py              #     Maps a source to its PDF; groups citations by document
+│       └── uploads.py              #     Saves uploads as uploads/<doc_id>/<file name>
 ├── tests/                          # pytest suite: unit/, integration/, smoke/, e2e/ (see docs/development.md § 4)
 ├── .streamlit/config.toml          # Streamlit settings (50 MB upload limit, no telemetry)
 ├── docs/                           # Project documentation (see docs/README.md)
@@ -118,7 +119,7 @@ RAG-application/
 ├── .python-version                 # Python 3.12
 ├── .env                            # OPENAI_API_KEY (create it; never commit it)
 ├── qdrant_storage/                 # Qdrant data, written by Docker (git-ignored)
-└── uploads/                        # PDFs uploaded through the UI (git-ignored)
+└── uploads/                        # PDFs uploaded through the UI, as <doc_id>/<file name> (git-ignored)
 ```
 
 `backend` and `ui` never import each other: they only share `config.py` and talk through Inngest events. Why this layout: [ADR-0009](docs/adr/0009-single-package-src-layout.md).
@@ -250,7 +251,9 @@ The browser opens at http://localhost:8501. If the page shows *"Can't reach the 
 
 ## 8. Using the application
 
-1. **Add documents.** In the sidebar, under **Documents**, choose one or more PDFs (up to 50 MB each) and click **Ingest**. A status box shows the progress; when it's done, each file is listed with the number of chunks stored. The files are saved in `uploads/`.
+1. **Add documents.** In the sidebar, under **Documents**, choose one or more PDFs (up to 50 MB each) and click **Ingest**. A status box shows the progress; when it's done, each file is listed with the number of chunks stored. The files are saved in `uploads/<doc_id>/`, where `doc_id` is the hash of the file's bytes.
+
+   **Replace documents with the same name** (on by default) decides what happens when a stored document already has the file's name: on, the new file replaces it (use this for a new version); off, both are kept and searched (use this for two different files that happen to share a name). Uploading the exact same file again never creates a duplicate.
 2. **Set the retrieval depth (optional).** **Settings → Passages to retrieve** sets how many chunks are sent to the model (default 5). More passages give more context but are slower and cost more.
 3. **Ask a question** in the chat box at the bottom. The answer appears with a **Sources** line: file name and pages, files the model quoted first.
 4. **Check the evidence.** Click a source to open a preview:
@@ -270,7 +273,7 @@ Each question is answered independently: the model doesn't see earlier messages 
 You can trigger both functions from the Inngest dashboard (**Functions → Invoke**, or **Events → Send event**):
 
 ```json
-{ "name": "rag/ingest_pdf",   "data": { "pdf_path": "/absolute/path/to/file.pdf", "source_id": "file.pdf" } }
+{ "name": "rag/ingest_pdf",   "data": { "pdf_path": "/absolute/path/to/file.pdf", "source_name": "file.pdf", "replace": true } }
 { "name": "rag/query_pdf_ai", "data": { "question": "What is this document about?", "top_k": 5 } }
 ```
 
@@ -282,12 +285,12 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 
 | Check | Expected result |
 |---|---|
-| `uv run pytest` | All tests pass, in about 2 seconds. With Qdrant stopped, the integration tests are *skipped* with the reason. Details: [docs/development.md § 4](docs/development.md#4-tests). |
+| `uv run pytest` | All tests pass, in a few seconds. With Qdrant stopped, the integration tests are *skipped* with the reason. Details: [docs/development.md § 4](docs/development.md#4-tests). |
 | `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
 | `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 2` and `"mode": "dev"` |
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
-| Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk` and `embed-and-upsert-1` (one per 100 chunks); output `{"ingested": N}` |
-| Qdrant dashboard → **Collections** | `docs`, vector size 3072, distance Cosine, N points more than before |
+| Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk`, `delete-old` and `embed-and-upsert-1` (one per 100 chunks); output `{"doc_id": "…", "source_name": "file.pdf", "ingested": N, "deleted": M}` |
+| Qdrant dashboard → **Collections** | `docs`, vector size 3072, distance Cosine; N new points, each with `doc_id` and `source` in its payload, and M points fewer from earlier copies |
 | Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search` and `llm-answer` |
 
 The automated tests don't cover the Streamlit UI: for that, a step-by-step manual test plan is in [docs/development.md § 5](docs/development.md#5-manual-test-plan). For errors, see [docs/troubleshooting.md](docs/troubleshooting.md).
@@ -330,13 +333,15 @@ The project follows [Semantic Versioning](https://semver.org/); every change is 
 
 **Current version: `0.1.0`.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. It is a working prototype: good for learning and demos, not yet a base to build on.
 
-**Next version: `0.2.0`, a stable base.** These three issues (two done, one open) must be solved before using this repository as the starting point for more complete RAG projects. They come first because every later feature depends on them.
+**Next version: `0.2.0`, a stable base.** These three issues had to be solved before using this repository as the starting point for more complete RAG projects, because every later feature depends on them. All three are done.
 
 | # | Issue | Why it blocks reuse | Done when |
 |---|---|---|---|
 | 1 | ✅ **No automated tests** ([KI-10](docs/known-issues.md#3-resolved)) | Every change to chunking, retrieval, the prompt or the evidence matching could silently break the pipeline; the only check was the manual test plan. | **Done:** `uv run pytest` runs unit tests that need no network (evidence matching, answer parsing, chunking, and more), integration tests on a temporary Qdrant collection and a smoke test of `/api/inngest` ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)). |
 | 2 | ✅ **Large PDFs can fail at ingestion** ([KI-2](docs/known-issues.md#3-resolved)) | All chunks of a PDF went to OpenAI in a single embeddings request, so real-world documents (manuals, reports, contracts) could exceed the request limits. | **Done:** chunks are embedded and stored in batches of 100, one Inngest step per batch ([ADR-0010](docs/adr/0010-batched-ingestion-steps.md)). |
-| 3 | **Unreliable document identity on re-ingestion** ([KI-1, KI-4](docs/known-issues.md#1-known-issues)) | Re-uploading a shorter version of a file leaves its old extra chunks in Qdrant, and two different files with the same name overwrite each other, so answers can cite outdated or wrong content. | A document's existing points are deleted before its new ones are stored, and each document gets a unique ID (for example a content hash) instead of its file name. |
+| 3 | ✅ **Unreliable document identity on re-ingestion** ([KI-1, KI-4](docs/known-issues.md#3-resolved)) | Re-uploading a shorter version of a file left its old extra chunks in Qdrant, and two different files with the same name overwrote each other, so answers could cite outdated or wrong content. | **Done:** a step `delete-old` removes a document's existing points before its new ones are stored, and each document is identified by the SHA-256 of its bytes instead of its file name, with a *Replace documents with the same name* option ([ADR-0012](docs/adr/0012-content-hash-document-identity.md)). |
+
+**Upgrading from 0.1.0:** documents ingested before this change have no content hash. They stay searchable, and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
 
 Later versions build on this base: flow control, document management in the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
 

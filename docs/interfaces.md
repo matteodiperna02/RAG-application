@@ -22,38 +22,46 @@ Contracts between the parts of the system: the Inngest events that start each wo
 
 ## 2. Event `rag/ingest_pdf`
 
-Indexes one PDF.
+Indexes one PDF. The document's identity is the SHA-256 of the file's bytes (`doc_id`), computed by the backend; the name is only for display ([ADR-0012](adr/0012-content-hash-document-identity.md)).
 
 ### 2.1 Event data
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `pdf_path` | string | yes | Path to the PDF **on the machine running the backend**. The UI sends an absolute path inside `uploads/`. |
-| `source_id` | string | no | Identifier stored with each chunk and shown as the source. Defaults to `pdf_path`. The UI sends the file name. |
+| `pdf_path` | string | yes | Path to the PDF **on the machine running the backend**. The UI sends an absolute path `uploads/<doc_id>/<file name>`. |
+| `source_name` | string | no | Display name, stored as `source` with each chunk and shown under **Sources**. Defaults to the PDF's file name. The UI sends the uploaded file's name. |
+| `replace` | boolean | no | Default `true`: also remove every stored document with the same `source_name` (a new version replaces the old one). `false`: documents with the same name coexist. |
+| `source_id` | string | no | **Deprecated**, the 0.1.0 name of `source_name`; used only when `source_name` is missing. |
 
 ```json
 {
   "name": "rag/ingest_pdf",
-  "data": { "pdf_path": "/Users/me/RAG-application/uploads/report.pdf", "source_id": "report.pdf" }
+  "data": { "pdf_path": "/Users/me/RAG-application/uploads/3f2a…/report.pdf", "source_name": "report.pdf", "replace": true }
 }
 ```
+
+**Concurrency:** at most one run per `event.data.source_name` at a time; other runs with the same name wait in the queue. Events without `source_name` (for example sent by hand with `source_id` only) share one empty key, so they run one at a time, which is safe.
 
 ### 2.2 Steps
 
 | Step ID | Output type |
 |---|---|
-| `load-and-chunk` | `RAGIngestPlan` |
+| `load-and-chunk` | `RAGIngestPlan`: hashes the file (`doc_id`), chunks it, returns counts only |
+| `delete-old` | `RAGDeleteResult`: removes the points with the same `doc_id` and, with `replace`, the points with the same `source` (including 0.1.0 points without `doc_id`) |
 | `embed-and-upsert-1` … `embed-and-upsert-N` | `RAGUpsertResult`, one step per batch of `EMBED_BATCH_SIZE` (100) chunks |
 
-### 2.3 Run output
+### 2.3 Run output (`RAGIngestResult`)
 
 ```json
-{ "ingested": 42 }
+{ "doc_id": "3f2a9c1e…", "source_name": "report.pdf", "ingested": 42, "deleted": 57 }
 ```
 
 | Field | Type | Description |
 |---|---|---|
+| `doc_id` | string | SHA-256 of the PDF (64 hex characters). |
+| `source_name` | string | The display name stored with the chunks. |
 | `ingested` | integer | Number of chunks written to Qdrant, summed over all batches. `0` if the PDF has no extractable text (no batch step runs). |
+| `deleted` | integer | Points removed by `delete-old`: an earlier copy of the same file and, with `replace`, the documents with the same name. |
 
 ---
 
@@ -88,6 +96,7 @@ Answers one question from the indexed documents. Each question is independent: t
   "num_contexts": 5,
   "citations": [
     {
+      "doc_id": "3f2a9c1e…",
       "source": "GraphTheory.pdf",
       "page": 12,
       "text": "full text of the retrieved chunk ...",
@@ -100,7 +109,7 @@ Answers one question from the indexed documents. Each question is independent: t
 | Field | Type | Description |
 |---|---|---|
 | `answer` | string | The model's answer. If the passages don't contain it, the answer says so. |
-| `sources` | string[] | Distinct `source` values of the retrieved passages, in no particular order. |
+| `sources` | string[] | Distinct `source` values of the retrieved passages, sorted. Two documents with the same name appear once here: tell them apart by `citations[].doc_id`. |
 | `num_contexts` | integer | Number of passages sent to the model. |
 | `citations` | `RAGCitation[]` | One entry per retrieved passage, most similar first. `quotes` holds the sentences the model quoted from that passage (empty if none). |
 
@@ -125,13 +134,16 @@ The chat model must reply with JSON that matches this strict schema (OpenAI stru
 |---|---|
 | Name | `docs` (`config.QDRANT_COLLECTION`) |
 | Vector size / distance | 3072 / Cosine |
-| Point ID | `point_id(source_id, i)` in `backend/vector_db.py`: `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}"))`, with `i` the chunk index in the document |
+| Point ID | `point_id(doc_id, i)` in `backend/vector_db.py`: `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{i}"))`, with `i` the chunk index in the document. Points ingested by 0.1.0 used the file name instead of `doc_id`. |
+| Payload indexes | `doc_id` and `source`, type keyword, created by `QdrantStorage()` when missing |
 
 Payload:
 
 | Key | Type | Description |
 |---|---|---|
-| `source` | string | The `source_id` of the event. |
+| `doc_id` | string | SHA-256 of the PDF. Missing on points ingested by 0.1.0. |
+| `source` | string | Display name: the event's `source_name`. |
+| `chunk_index` | integer | Position of the chunk in the document, from 0. Missing on points ingested by 0.1.0. |
 | `page` | integer | 1-based page the chunk comes from. Missing on points ingested before page numbers were added. |
 | `text` | string | The chunk text. |
 
@@ -143,9 +155,11 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 
 | Model | Fields | Used as |
 |---|---|---|
-| `RAGIngestPlan` | `source_id: str`, `file_hash: str`, `num_chunks: int`, `num_pages: int`, `batch_size: int` | Output of `load-and-chunk` |
-| `RAGUpsertResult` | `ingested: int` | Output of each `embed-and-upsert-N` and of the ingest run |
-| `RAGCitation` | `source: str`, `page: int \| None`, `text: str`, `quotes: list[str] = []` | One retrieved passage |
+| `RAGIngestPlan` | `doc_id: str`, `source_name: str`, `replace: bool`, `num_chunks: int`, `num_pages: int`, `batch_size: int` | Output of `load-and-chunk` |
+| `RAGDeleteResult` | `deleted: int` | Output of `delete-old` |
+| `RAGUpsertResult` | `ingested: int` | Output of each `embed-and-upsert-N` |
+| `RAGIngestResult` | `doc_id: str`, `source_name: str`, `ingested: int`, `deleted: int` | Output of the ingest run |
+| `RAGCitation` | `doc_id: str \| None = None`, `source: str`, `page: int \| None`, `text: str`, `quotes: list[str] = []` | One retrieved passage; `doc_id` is `None` for 0.1.0 points |
 | `RAGSearchResult` | `contexts: list[str]`, `sources: list[str]`, `citations: list[RAGCitation]` | Output of `embed-and-search` |
 | `RAGQueryResult` | `answer: str`, `sources: list[str]`, `num_contexts: int`, `citations: list[RAGCitation]` | Output of the query run |
 
@@ -158,7 +172,7 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 | Function | Returns | Timeout | Errors |
 |---|---|---|---|
 | `is_dev_server_up()` | `bool`: the Inngest dev server answers at `INNGEST_DEV_URL` | 2 s | — |
-| `ingest_pdf(path, source_id)` | number of chunks stored | 1800 s | `RunFailed`, `TimeoutError`, `requests` errors |
+| `ingest_pdf(path, source_name, replace=True)` | the run output of § 2.3 as a dict (`ingested` and `deleted` default to 0) | 1800 s | `RunFailed`, `TimeoutError`, `requests` errors |
 | `ask(question, top_k)` | the run output of § 3.3 as a dict | 120 s | `RunFailed`, `TimeoutError`, `requests` errors |
 
 Polling: `GET {INNGEST_DEV_URL}/v1/events/{event_id}/runs` every 0.5 s. A run counts as done with status `Completed`, `Succeeded`, `Success` or `Finished`, and as failed with `Failed` or `Cancelled`.
@@ -176,4 +190,5 @@ A change that breaks one of the contracts above makes one of these tests fail ([
 | LLM response schema and prompt (§ 3.4) | `tests/unit/test_answer.py` (including an exact prompt snapshot) |
 | Point IDs (§ 4) | `tests/unit/test_point_ids.py` (pins a known ID) |
 | Qdrant payload and search output (§ 4) | `tests/integration/test_vector_db.py` |
+| Document identity: `delete-old`, `replace`, same-name documents (§ 2, § 4) | `tests/integration/test_document_identity.py` |
 | UI client API (§ 6) | `tests/unit/test_rag_client.py` |

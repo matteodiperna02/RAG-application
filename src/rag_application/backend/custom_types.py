@@ -2,17 +2,30 @@ import pydantic
 
 class RAGIngestPlan(pydantic.BaseModel):
     """What `load-and-chunk` found: enough to plan the batches, without the chunk texts."""
-    source_id: str
-    file_hash: str  # sha256 of the PDF; each batch checks the file hasn't changed since
+    doc_id: str  # sha256 of the PDF: the document's identity (ADR-0012); each batch checks the file still matches
+    source_name: str  # display name, stored as `source` in the payload
+    replace: bool  # also remove other documents with the same name
     num_chunks: int
     num_pages: int  # pages with extractable text
     batch_size: int  # chunks per `embed-and-upsert-N` step, fixed for the whole run
 
+class RAGDeleteResult(pydantic.BaseModel):
+    """Output of `delete-old`: points removed before the new ones are stored."""
+    deleted: int
+
 class RAGUpsertResult(pydantic.BaseModel):
     ingested: int
 
+class RAGIngestResult(pydantic.BaseModel):
+    """Output of the ingest run."""
+    doc_id: str
+    source_name: str
+    ingested: int  # chunks stored
+    deleted: int  # points removed: an earlier copy of this document, and same-name documents with replace
+
 class RAGCitation(pydantic.BaseModel):
     """One retrieved passage: where it comes from and its text."""
+    doc_id: str | None = None  # None for chunks ingested by 0.1.0
     source: str
     page: int | None = None  # None for chunks ingested before page numbers were stored
     text: str

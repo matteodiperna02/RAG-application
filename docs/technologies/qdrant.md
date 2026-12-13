@@ -46,7 +46,7 @@ The LLM cannot read every PDF for every question: it would be slow, expensive an
 
 ## 3. The code, line by line
 
-The class lives in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py). The video writes it from 28:12 to 36:43. This is the complete file, updated for the installed `qdrant-client` 1.20, with page-aware citations and defaults read from `config.py`:
+The class lives in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py). The video writes it from 28:12 to 36:43. This is the core of the file, updated for the installed `qdrant-client` 1.20, with page-aware citations and defaults read from `config.py`. The parts added for document identity (payload indexes, `count`, `delete`, `point_id`, `stale_points_filter`, and `doc_id` in the citations) are explained in § 3.8:
 
 ```python
 from qdrant_client import QdrantClient
@@ -187,9 +187,9 @@ The method takes three lists of the same length. Position `i` in each list descr
 
 | Argument | Example | Content |
 |---|---|---|
-| `ids` | `["3f2a9c1e-...", "8b71d0aa-..."]` | One unique ID per chunk. Qdrant accepts only unsigned integers or UUIDs. The app uses `uuid5(f"{source_id}:{i}")`, which always gives the same ID for the same chunk of the same PDF ([ADR-0004](../adr/0004-deterministic-point-ids.md)). |
+| `ids` | `["3f2a9c1e-...", "8b71d0aa-..."]` | One unique ID per chunk. Qdrant accepts only unsigned integers or UUIDs. The app uses `uuid5(f"{doc_id}:{i}")`, with `doc_id` the SHA-256 of the PDF, which always gives the same ID for the same chunk of the same file ([ADR-0004](../adr/0004-deterministic-point-ids.md), [ADR-0012](../adr/0012-content-hash-document-identity.md)). |
 | `vectors` | `[[0.012, -0.031, ...], ...]` | One 3072-number embedding per chunk, from OpenAI. |
-| `payloads` | `[{"source": "report.pdf", "page": 1, "text": "..."}, ...]` | The human-readable data for each chunk, returned later by `search`. |
+| `payloads` | `[{"doc_id": "3f2a…", "source": "report.pdf", "chunk_index": 0, "page": 1, "text": "..."}, ...]` | The human-readable data for each chunk, returned later by `search`. |
 
 **Building the points.** The list comprehension pairs the three lists into `PointStruct` objects, the format Qdrant requires. It is the short form of:
 
@@ -305,10 +305,48 @@ The video calls `self.client.search(collection_name=..., query_vector=..., with_
 | `results = self.client.search(...)` | `results = self.client.query_points(...).points` |
 | `query_vector=query_vector` | `query=query_vector` |
 | Payload `{source, text}` | Payload `{source, page, text}` |
-| Returns `{contexts, sources}` | Also returns `citations` |
+| Returns `{contexts, sources}` | Also returns `citations` (each with `doc_id`), and `sources` sorted |
+| Point IDs from the file | Point IDs from the content hash; a document's old points are deleted before re-ingestion (§ 3.8) |
 | Hard-coded URL and collection | Defaults from `config.py`, overridable with `QDRANT_URL` and `QDRANT_COLLECTION` |
 
 The shape of each result (`r.payload`) is the same.
+
+### 3.8 Deleting a document: payload indexes, `count` and `delete`
+
+A document is identified by `doc_id`, the SHA-256 of its bytes, stored in every point's payload next to the display name `source` ([ADR-0012](../adr/0012-content-hash-document-identity.md)). Before storing a document, the ingest function deletes its old points with a **filter** on the payload:
+
+```python
+def stale_points_filter(doc_id: str, source: str, replace: bool) -> Filter:
+    same_doc = FieldCondition(key="doc_id", match=MatchValue(value=doc_id))
+    if not replace:
+        return Filter(must=[same_doc])
+    same_name = FieldCondition(key="source", match=MatchValue(value=source))
+    return Filter(should=[same_doc, same_name])
+```
+
+| Filter clause | Meaning |
+|---|---|
+| `must=[a]` | Every condition must match: "points of this document". |
+| `should=[a, b]` | At least one must match: "points of this document, **or** any point named like it". Points stored by 0.1.0 have a `source` but no `doc_id`, so the name condition catches them too. |
+| `FieldCondition(key, match=MatchValue(value))` | Exact match on one payload field. |
+
+```python
+    def count(self, query_filter: Filter | None = None) -> int:
+        return self.client.count(self.collection, count_filter=query_filter, exact=True).count
+
+    def delete(self, query_filter: Filter) -> int:
+        n = self.count(query_filter)
+        if n:
+            self.client.delete(self.collection, points_selector=FilterSelector(filter=query_filter), wait=True)
+        return n
+```
+
+- `count(..., exact=True)` counts precisely instead of estimating; `delete` returns that number, which ends up as `deleted` in the run output.
+- `FilterSelector` deletes every point matching the filter, without knowing their IDs. `wait=True` returns only once the delete is applied, so the following upserts can't race with it.
+
+**Payload indexes.** Without an index, Qdrant answers a filter by scanning every point. `QdrantStorage()` creates a **keyword index** on `doc_id` and on `source` when they're missing (`create_payload_index(..., PayloadSchemaType.KEYWORD)`), including on a `docs` collection created by 0.1.0. In the dashboard they appear under the collection's **Info → Payload schema**.
+
+**Looking at one document in the dashboard:** **Collections → docs → Points**, then filter by `doc_id` (or by `source` to see every version of a name). The run output in the Inngest dashboard shows the `doc_id` of each ingestion.
 
 ---
 
@@ -347,7 +385,7 @@ The test uses a separate collection, `docs_test`, so it doesn't mix with your re
 
 | Check | Expected result |
 |---|---|
-| Output of the command above | `{'contexts': ['hello'], 'sources': ['test.pdf'], 'citations': [{'source': 'test.pdf', 'page': 1, 'text': 'hello'}]}` |
+| Output of the command above | `{'contexts': ['hello'], 'sources': ['test.pdf'], 'citations': [{'doc_id': None, 'source': 'test.pdf', 'page': 1, 'text': 'hello'}]}` (`doc_id` is `None` because the test payload has none) |
 | http://localhost:6333/dashboard → **Collections** | `docs_test` listed, with 1 point, vector size 3072, distance Cosine |
 | `ls qdrant_storage/collections` | A `docs_test` folder (and `docs`, once a PDF is ingested) |
 
@@ -366,7 +404,7 @@ See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specif
 
 ## 6. How the rest of the app uses it
 
-- **`rag/ingest_pdf`** calls `QdrantStorage().upsert(...)` in each `embed-and-upsert-N` step (100 points per call), after `data_loader.py` has chunked and embedded the PDF.
+- **`rag/ingest_pdf`** calls `QdrantStorage().delete(stale_points_filter(...))` once in its `delete-old` step, then `QdrantStorage().upsert(...)` in each `embed-and-upsert-N` step (100 points per call), after `data_loader.py` has chunked and embedded the PDF.
 - **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k)` in its `embed-and-search` step; the citations go into the `gpt-4o-mini` prompt.
 - **Production:** deploy Qdrant (the same Docker image on a server, or Qdrant Cloud) and set `QDRANT_URL`. An API key isn't supported yet: it would be one more argument to `QdrantClient`.
 

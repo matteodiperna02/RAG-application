@@ -8,10 +8,18 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - A boolean `passage` in the model's evidence (`true`) was read as passage 1; it is now ignored.
 - An `evidence` value that isn't a list, or an evidence entry that isn't an object, no longer makes the query function fail; it is ignored.
 - **Large PDFs** (KI-2): ingestion no longer sends all chunks in one OpenAI request and one Qdrant request. Chunks are processed in batches of `EMBED_BATCH_SIZE` (100), one Inngest step `embed-and-upsert-N` per batch, so a failed batch is retried alone ([ADR-0010](docs/adr/0010-batched-ingestion-steps.md)).
+- **Stale chunks after re-ingestion** (KI-1): a new step `delete-old` removes a document's earlier points before the new ones are stored, so a shorter version (or a smaller `CHUNK_SIZE`) leaves no outdated passages ([ADR-0012](docs/adr/0012-content-hash-document-identity.md)).
+- **Same-name files overwriting each other** (KI-4): a document is identified by the SHA-256 of its bytes (`doc_id`), not by its name. Two different `report.pdf` can coexist, both in Qdrant and in `uploads/`, and are listed apart under **Sources**.
 
 ### Changed
 - `backend/answer.py` (new) holds `ANSWER_FORMAT`, the system prompt, `build_user_prompt`, `parse_answer` and `attach_quotes`, moved out of `backend/main.py` without changing the prompt.
-- `backend/vector_db.py` has `point_id(source_id, i)`, used by the ingest function. The IDs are unchanged, and a test pins them.
+- `backend/vector_db.py` has `point_id(...)`, used by the ingest function; a test pins the formula.
+- **Point IDs come from the content hash:** `point_id(doc_id, i)` instead of the file name. Documents ingested by 0.1.0 get new IDs when they're re-ingested; with *Replace* on, their old points are removed. To start clean, delete the `docs` collection in the Qdrant dashboard and `uploads/`, then re-ingest your PDFs.
+- **Event `rag/ingest_pdf`:** the display name is `source_name` (`source_id` is still accepted as an alias); without either it defaults to the PDF's file name instead of its full path. New optional field `replace` (default `true`).
+- **Ingest run output** is now `{"doc_id", "source_name", "ingested", "deleted"}` (`ingested` is unchanged). `rag_client.ingest_pdf(path, source_name, replace)` returns this dict instead of the chunk count.
+- **Uploads layout:** `uploads/<doc_id>/<file name>` instead of `uploads/<file name>`. Previews of old points still open the old path.
+- `sources` in the query output is sorted; each citation has `doc_id` (`None` for 0.1.0 points).
+- `RAGIngestPlan` has `doc_id`, `source_name` and `replace` instead of `source_id` and `file_hash`.
 - The OpenAI client in `backend/data_loader.py` is created on first use (`openai_client()`). Importing the backend no longer needs `OPENAI_API_KEY`; a missing key now fails the first embedding step in Inngest instead of uvicorn's start.
 - `find_source_file` and `evidence_snippets` moved from `ui/app.py` to `ui/sources.py` (no Streamlit code), so they can be tested.
 - [docs/interfaces.md](docs/interfaces.md): the UI waits up to 1800 s for an ingestion (was wrongly listed as 300 s).
@@ -31,6 +39,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Unused `datetime` import in the backend.
 
 ### Added
+- **Replace documents with the same name** checkbox in the sidebar (on by default). Off: a file named like a stored document is added next to it. An upload with two different files of the same name is refused while it's on.
+- Ingest step `delete-old`; Inngest concurrency `limit=1` per `source_name`; payload fields `doc_id` and `chunk_index`; keyword payload indexes on `doc_id` and `source`; `QdrantStorage.count()` and `.delete()`; `vector_db.stale_points_filter()`; `ui/uploads.py`; `ui/sources.group_citations()`; models `RAGDeleteResult` and `RAGIngestResult`.
+- `tests/integration/test_document_identity.py`: KI-1 and KI-4 reproduced end to end on a real Qdrant collection.
 - **Automated tests** (KI-10, roadmap 0.2.0 item 1): `uv run pytest` runs about 160 tests in about 2 seconds ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)).
   - Unit tests, which run with sockets blocked: evidence matching, answer parsing and prompt, chunking, embeddings batching, point IDs, the UI client's polling, Pydantic models, UI source helpers, and both Inngest functions through the SDK's mocked runner.
   - Integration tests for `QdrantStorage` on a temporary Qdrant collection; skipped when Qdrant isn't running.

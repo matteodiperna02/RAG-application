@@ -15,7 +15,11 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | "no result after 120s (last status: not started)" | The dev server received the event but can't reach the backend. | Check that uvicorn is running and that the app is synced in **Apps**. |
 | "no result after …s (last status: Running)" | A slow step: large PDF, or OpenAI slow or rate-limited. | Wait and check the run in the dashboard. The UI gives up but the run keeps going. |
 | Ingest finishes with **0 chunks** | The PDF has no text layer (scanned images). | Use a text-based PDF; OCR isn't supported yet. |
-| Source shows "(file not found, no preview)" | The PDF isn't in `uploads/` (ingested from another path, deleted, or UI started from another folder). | Start Streamlit from the project root, or put the file back in `uploads/`. |
+| Source shows "(file not found, no preview)" | The PDF isn't in `uploads/<doc_id>/` (ingested from another path or by hand, deleted, replaced by a newer version, or UI started from another folder). For points ingested by 0.1.0, the old `uploads/<name>` was removed when that name was replaced. | Start Streamlit from the project root, or upload the file again through the UI. |
+| The same file appears twice under **Sources** (`report.pdf · 3f2a9c` and `report.pdf · old`) | Points ingested by 0.1.0 (no `doc_id`) sit next to the new ones, because the file was re-uploaded with *Replace* off. | Upload it again with *Replace documents with the same name* on, or start clean (delete the `docs` collection and `uploads/`). |
+| Two different `report.pdf` are listed under **Sources** | Expected when two different files with the same name were ingested with *Replace* off. The short code is the start of each file's hash. | To keep only one, upload it again with *Replace* on. |
+| "Different files with the same name in this upload" | *Replace* is on and the selection has two different files with the same name: the last one would remove the others. | Turn *Replace* off to keep them all, or upload them one at a time. |
+| Status "no text found (scanned PDF?) … The previous version was removed." | A PDF without a text layer was ingested with *Replace* on: its earlier version was deleted and nothing new was stored. | Ingest a text-based version of the file. |
 | "N highlight(s) couldn't be located in the PDF" | The quote was paraphrased or the page has no text layer. | Expected occasionally; the text that wasn't located is shown under the warning. |
 | The sidebar doesn't list documents ingested earlier | The list only covers the current session. | They are still in Qdrant and searchable; see the Qdrant dashboard. |
 
@@ -43,7 +47,9 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | Step `load-and-chunk` fails with `FileNotFoundError` | `pdf_path` doesn't exist on the backend machine (often a relative path sent by hand). | Send an absolute path. |
 | Step `llm-answer` fails with 401 | Invalid or missing key passed to the adapter. | Fix `OPENAI_API_KEY` and restart uvicorn. |
 | A step `embed-and-upsert-N` fails with a 429 (rate limit) | Large PDF or many uploads at once exceed the OpenAI tokens-per-minute limit. | Nothing: Inngest retries only that batch, with backoff. If it keeps failing, lower `EMBED_BATCH_SIZE` or ingest fewer files at once. |
-| A step `embed-and-upsert-N` fails with `NonRetriableError: … changed during ingestion` | The PDF in `uploads/` was replaced (same name uploaded again) while it was being ingested. | Ingest it again once the upload has finished. |
+| A step `embed-and-upsert-N` fails with `NonRetriableError: … changed during ingestion` | The PDF at `pdf_path` was modified while it was being ingested (for example a file outside `uploads/` sent by hand). | Ingest it again once the file has stopped changing. |
+| A document is missing from answers after a failed ingestion | `delete-old` had already removed its old version when a later step failed (KI-12). | Ingest the file again. |
+| A second ingestion of the same name stays **Queued** | Expected: only one ingestion per `source_name` runs at a time. | Nothing: it starts when the first one ends. |
 | The UI says *no result after 1800s* for a very large PDF | The run is still going: the UI stops waiting, the run doesn't. | Follow the run in the Inngest dashboard; the chunks are stored when it completes. |
 | `npx: command not found` | Node.js not installed. | Install Node.js LTS. |
 
@@ -55,7 +61,7 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 |---|---|---|
 | `ResponseHandlingException` / connection refused on `localhost:6333` | The container isn't running. | `docker start qdrantRagDb`. |
 | `Wrong input: Vector dimension error: expected dim: 3072, got 1536` | The embedding model doesn't match the collection. | Use `text-embedding-3-large`, or a new collection ([development.md § 6.3](development.md#63-change-the-embedding-model)). |
-| `Unable to parse UUID` | A point ID that isn't an integer or UUID. | Use `point_id(source_id, i)` from `backend/vector_db.py`. |
+| `Unable to parse UUID` | A point ID that isn't an integer or UUID. | Use `point_id(doc_id, i)` from `backend/vector_db.py`. |
 | `AttributeError: 'QdrantClient' object has no attribute 'search'` | Code copied from the video. | Use `query_points(..., query=vector).points` ([qdrant.md § 3.7](technologies/qdrant.md#37-difference-from-the-video)). |
 | Answers say the documents don't contain the answer, for anything | Empty collection (wiped data or new `QDRANT_COLLECTION`). | Check the point count in the Qdrant dashboard; re-ingest. |
 | Old content still appears after re-ingesting a shorter version of a file | Leftover chunks beyond the new chunk count ([known-issues.md](known-issues.md)). | Delete the collection and re-ingest. |
@@ -84,5 +90,5 @@ More detail on each technology: [Inngest](technologies/inngest.md) · [Qdrant](t
 | `SocketBlockedError: A test tried to use socket…` | A unit test reached the network. Sockets are blocked except for `integration` tests (localhost only). | Fake the call (`fake_openai`, `monkeypatch` on `requests.get`), or mark the test `integration` if it needs a local server. |
 | `SKIPPED … calls the real OpenAI API` | Paid tests run only on request. | `RUN_OPENAI_TESTS=1 uv run pytest -m openai`, with a real key in `.env`. |
 | `test_user_prompt_snapshot` fails | The prompt in `backend/answer.py` changed. | If the change is intended, update the expected string in the test. |
-| `test_point_id_known_value` fails | The point ID formula changed: documents already stored would be duplicated on re-ingestion. | Revert, or plan a migration (delete and re-ingest every document). |
+| `test_point_id_known_value` fails | The point ID formula changed: documents already stored would get new IDs on re-ingestion. | Revert, or plan a migration (delete and re-ingest every document). |
 | Leftover `test_*` collections in the Qdrant dashboard | A test run was killed before its cleanup. | They are deleted at the start of the next run that reaches Qdrant; or delete them from the dashboard. |

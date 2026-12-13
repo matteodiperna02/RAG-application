@@ -39,7 +39,7 @@ The system lets a user upload PDFs and ask questions about them in natural langu
 | **Reliability** | Each workflow step is an Inngest step: failures are retried per step, and completed steps are not re-run. |
 | **Observability** | Each run is traced in the Inngest dashboard: event, step inputs and outputs, the LLM request and response, timings, errors. |
 | **Trustworthiness** | The model is instructed to use only the provided passages and must return verbatim quotes, which the UI locates in the PDF. Quotes that can't be found are reported. |
-| **Idempotency** | Point IDs are derived from `source_id` and chunk index, so re-ingestion overwrites. |
+| **Idempotency** | A document is identified by the SHA-256 of its bytes (`doc_id`); point IDs are derived from `doc_id` and chunk index, and a document's earlier points are deleted before new ones are stored, so re-ingestion never duplicates or leaves stale chunks ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
 | **Modifiability** | Backend and UI are separate subpackages that share only `config.py` and the event contracts. Qdrant access is wrapped in one class. |
 | **Cost control** | Small chat model (`gpt-4o-mini`), bounded `max_tokens`, top-k chosen by the user. |
 | **Testability** | Pure logic (prompt and answer parsing, chunking, evidence matching, point IDs) lives in modules without Streamlit or Inngest code, covered by `uv run pytest` without network; `QdrantStorage` has integration tests on a temporary collection ([development.md § 4](development.md#4-tests), [ADR-0011](adr/0011-testing-strategy.md)). |
@@ -93,7 +93,7 @@ OpenAI is the only remote dependency. Everything else runs locally.
 
 **Communication rule:** the UI never calls the FastAPI app. All work goes through Inngest events, and results are read from the Inngest REST API (`GET /v1/events/{event_id}/runs`). See [ADR-0006](adr/0006-ui-talks-to-backend-through-inngest.md).
 
-**Shared filesystem:** the UI saves uploads to `uploads/` and sends the **absolute path** in the event. The backend opens that path, so both must run on the same machine (see [known-issues.md](known-issues.md)).
+**Shared filesystem:** the UI saves uploads to `uploads/<doc_id>/<file name>` and sends the **absolute path** in the event. The backend opens that path, so both must run on the same machine (see [known-issues.md](known-issues.md)).
 
 ---
 
@@ -106,13 +106,14 @@ src/rag_application/
 │   ├── main.py             FastAPI app, Inngest client, the two functions
 │   ├── answer.py           prompt, answer JSON schema, answer parsing
 │   ├── data_loader.py      load_and_chunk_pdf(), embed_texts()
-│   ├── vector_db.py        QdrantStorage, point_id()
+│   ├── vector_db.py        QdrantStorage, point_id(), stale_points_filter()
 │   └── custom_types.py     Pydantic models exchanged between steps
 └── ui/
     ├── app.py              Streamlit page
     ├── rag_client.py       Inngest transport (send + poll)
     ├── evidence.py         locate and render quotes in a PDF
-    └── sources.py          map a source to a file; choose what to highlight
+    ├── sources.py          map a source to a file; group citations by document; choose what to highlight
+    └── uploads.py          uploads/<doc_id>/<name>: save, find conflicts, remove replaced versions
 ```
 
 | Module | Responsibility | Depends on |
@@ -120,12 +121,13 @@ src/rag_application/
 | `config.py` | Single source of settings; loads `.env`. | `python-dotenv` |
 | `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
 | `backend/answer.py` | `ANSWER_FORMAT` JSON schema, `SYSTEM_PROMPT`, `build_user_prompt(question, citations)`, `parse_answer(content) → (answer, evidence)`, `attach_quotes(citations, evidence)`. Pure functions. | `custom_types` |
-| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, file_hash)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
-| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine), `upsert(ids, vectors, payloads)`, `search(vector, top_k) → {contexts, sources, citations}`. `point_id(source_id, i)`: deterministic point ID. | `qdrant-client` |
-| `backend/custom_types.py` | `RAGIngestPlan`, `RAGUpsertResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
+| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, doc_id)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
+| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine) and the keyword payload indexes on `doc_id` and `source`, `upsert(ids, vectors, payloads)`, `count(filter)`, `delete(filter) → n`, `search(vector, top_k) → {contexts, sources, citations}`. `point_id(doc_id, i)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points to remove before storing a document. | `qdrant-client` |
+| `backend/custom_types.py` | `RAGIngestPlan`, `RAGDeleteResult`, `RAGUpsertResult`, `RAGIngestResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
 | `ui/app.py` | Backend health check, sidebar (upload, ingest, top-k, clear chat), chat history in `st.session_state`, sources list and evidence preview drawer. | `rag_client`, `evidence`, `sources`, `streamlit` |
-| `ui/sources.py` | `find_source_file(source)`: the PDF on disk for a stored source. `evidence_snippets(citations)`: the quotes to highlight, or the passages if the file wasn't quoted. No Streamlit code. | `config` |
-| `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_id)`, `ask(question, top_k)`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
+| `ui/sources.py` | `find_source_file(source, doc_id)`: the PDF on disk for a stored source. `group_citations(citations, sources)`: one group per document, labelled with a short `doc_id` when two share a name. `evidence_snippets(citations)`: the quotes to highlight, or the passages if the file wasn't quoted. No Streamlit code. | `config` |
+| `ui/uploads.py` | `save_upload(data, name) → (doc_id, path)`, `same_name_conflicts(files)`, `remove_other_versions(name, keep_doc_id)`. No Streamlit code. | `config` |
+| `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_name, replace)`, `ask(question, top_k)`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
 | `ui/evidence.py` | `find_evidence(path, [(page, text)]) → Evidence`: fuzzy word-level matching of quotes against PyMuPDF words, returns the matched word boxes; `render_crop` / `render_page` draw them highlighted at any scale. No Streamlit code. | `pymupdf` |
 
 Dependency rule: `backend` and `ui` never import each other ([ADR-0009](adr/0009-single-package-src-layout.md)).
@@ -139,25 +141,29 @@ Dependency rule: `backend` and `ui` never import each other ([ADR-0009](adr/0009
 ```
 User        UI (app.py)          rag_client       Inngest        backend: RAG: Ingest PDF             OpenAI   Qdrant
  │ choose PDFs, Ingest │              │               │                    │                             │        │
- │────────────────────▶│ save to uploads/<name>       │                    │                             │        │
+ │────────────────────▶│ save to uploads/<doc_id>/<name>                   │                             │        │
  │                     │─ ingest_pdf ▶│── send event ▶│── invoke ─────────▶│ step load-and-chunk         │        │
- │                     │              │               │◀── RAGIngestPlan ──│  PDFReader → per page split │        │
+ │                     │              │               │◀── RAGIngestPlan ──│  sha256, per page split     │        │
+ │                     │              │               │── invoke ─────────▶│ step delete-old             │        │
+ │                     │              │               │                    │── filtered delete ───────────────────▶│
+ │                     │              │               │◀─ RAGDeleteResult ─│                             │        │
  │                     │              │               │── invoke ─────────▶│ step embed-and-upsert-1     │        │
  │                     │              │               │                    │── embeddings(≤100 chunks) ─▶│        │
  │                     │              │               │                    │── upsert(≤100 points) ──────────────▶│
  │                     │              │               │   … one step per batch of 100 chunks …                 │        │
- │                     │              │◀─ poll runs ──│◀── {"ingested": n}─│                             │        │
- │◀── "name · n chunks"│◀──── n ──────│               │                    │                             │        │
+ │                     │              │◀─ poll runs ──│◀ RAGIngestResult ──│                             │        │
+ │◀── "name · n chunks"│◀─ output ────│               │                    │                             │        │
 ```
 
 | Step | Input | Output | Notes |
 |---|---|---|---|
-| `load-and-chunk` | `pdf_path`, `source_id` (defaults to `pdf_path`) | `RAGIngestPlan(source_id, file_hash, num_chunks, num_pages, batch_size)` | Pages without text are skipped. Returns counts only, not the chunk texts. |
-| `embed-and-upsert-N` (N = 1, 2, …) | `RAGIngestPlan`, index of the batch's first chunk | `RAGUpsertResult(ingested=n)` | Checks the file hash, takes chunks `[start, start + batch_size)` from the cached parse, embeds them in one request and upserts them. Point ID = `uuid5(NAMESPACE_URL, f"{source_id}:{i}")`; payload `{source, page, text}`. |
+| `load-and-chunk` | `pdf_path`, `source_name` (defaults to the file name), `replace` (default `true`) | `RAGIngestPlan(doc_id, source_name, replace, num_chunks, num_pages, batch_size)` | `doc_id` = SHA-256 of the file. Pages without text are skipped. Returns counts only, not the chunk texts. |
+| `delete-old` | `RAGIngestPlan` | `RAGDeleteResult(deleted=n)` | One filtered delete: points with the same `doc_id`; with `replace`, also points with the same `source` (other versions, and 0.1.0 points without `doc_id`). Runs even when the PDF has no text. |
+| `embed-and-upsert-N` (N = 1, 2, …) | `RAGIngestPlan`, index of the batch's first chunk | `RAGUpsertResult(ingested=n)` | Checks the file hash, takes chunks `[start, start + batch_size)` from the cached parse, embeds them in one request and upserts them. Point ID = `uuid5(NAMESPACE_URL, f"{doc_id}:{i}")`; payload `{doc_id, source, chunk_index, page, text}`. |
 
-The run output sums the batches. Large PDFs are handled in batches so that no request exceeds the OpenAI or Qdrant limits, and no step output exceeds Inngest's ([ADR-0010](adr/0010-batched-ingestion-steps.md)).
+The run output (`RAGIngestResult`) has `doc_id`, `source_name`, `ingested` (the sum of the batches) and `deleted`. Large PDFs are handled in batches so that no request exceeds the OpenAI or Qdrant limits, and no step output exceeds Inngest's ([ADR-0010](adr/0010-batched-ingestion-steps.md)).
 
-The UI uses the **file name** as `source_id`, so the same name always maps to the same points ([ADR-0004](adr/0004-deterministic-point-ids.md)).
+**Document identity** ([ADR-0012](adr/0012-content-hash-document-identity.md)): a document is its bytes, not its name. Re-ingesting the same file overwrites the same points; a shorter version leaves no stale chunks, because `delete-old` runs before any new point is stored. With **Replace documents with the same name** on (the default), a new file named like a stored one replaces it; off, both are kept and listed apart under **Sources**. Inngest runs at most one ingestion per name at a time, so two runs never delete each other's points.
 
 ### 6.2 Query: event `rag/query_pdf_ai`
 
@@ -193,17 +199,18 @@ User   UI          rag_client    Inngest          backend: RAG: Query PDF       
 | Collection | `docs` (configurable) |
 | Vector | 3072 floats, `text-embedding-3-large` |
 | Distance | Cosine |
-| Point ID | `uuid5(NAMESPACE_URL, "<source_id>:<chunk index>")` |
-| Payload | `{"source": str, "page": int, "text": str}` |
+| Point ID | `uuid5(NAMESPACE_URL, "<doc_id>:<chunk index>")`, `doc_id` = SHA-256 of the PDF |
+| Payload | `{"doc_id": str, "source": str, "chunk_index": int, "page": int, "text": str}` |
+| Payload indexes | `doc_id`, `source` (keyword) |
 
-Points ingested before page numbers were added have no `page`; the code treats it as `None` everywhere.
+A **document** is a `doc_id` plus its display name (`source`). Points ingested before page numbers were added have no `page`, and points ingested by 0.1.0 have no `doc_id` or `chunk_index` (their ID came from the file name); the code treats missing fields as `None` everywhere.
 
 ### 7.2 Data on disk
 
 | Path | Content | Written by | Git |
 |---|---|---|---|
 | `qdrant_storage/` | Qdrant collections | Qdrant container (volume) | ignored |
-| `uploads/` | Uploaded PDFs, by file name | UI | ignored |
+| `uploads/<doc_id>/<file name>` | Uploaded PDFs, one folder per content hash, so same-name files don't overwrite each other. 0.1.0 used `uploads/<file name>`, still read for old points. | UI | ignored |
 | `.env` | `OPENAI_API_KEY` and optional overrides | User | ignored |
 
 Messages and the list of documents ingested in the session live in Streamlit's `session_state` and are lost when the browser tab is closed.

@@ -14,7 +14,7 @@ All settings live in [src/rag_application/config.py](../src/rag_application/conf
 | `QDRANT_URL` | no | `http://localhost:6333` | backend | Qdrant server URL. |
 | `QDRANT_COLLECTION` | no | `docs` | backend | Collection holding the chunks. |
 | `INNGEST_DEV_URL` | no | `http://127.0.0.1:8288` | UI | Inngest dev server, for the health check and for polling run results. |
-| `RAG_UPLOADS_DIR` | no | `uploads` | UI | Folder where uploaded PDFs are saved. Relative paths are resolved from the folder Streamlit is started in. |
+| `RAG_UPLOADS_DIR` | no | `uploads` | UI | Folder where uploaded PDFs are saved, each as `<doc_id>/<file name>` (`doc_id` = SHA-256 of the file). Relative paths are resolved from the folder Streamlit is started in. |
 | `QDRANT_TEST_URL` | no | `http://localhost:6333` | tests | Qdrant used by the integration tests (on temporary `test_*` collections). |
 | `RUN_OPENAI_TESTS` | no | unset | tests | `1` runs the paid tests marked `openai`, with the real `OPENAI_API_KEY`. |
 

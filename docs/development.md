@@ -113,7 +113,7 @@ uv run pytest
 | `QDRANT_TEST_URL=http://localhost:6334 uv run pytest -m integration` | integration tests against another Qdrant | a second Qdrant |
 | `RUN_OPENAI_TESTS=1 uv run pytest -m openai` | the paid end-to-end test (a fraction of a cent) | a real key in `.env` |
 
-The whole suite takes about 2 seconds. There is no CI: run it locally.
+The whole suite takes a few seconds (under 1 s without Qdrant). There is no CI: run it locally.
 
 ### 4.2 Layout
 
@@ -128,11 +128,13 @@ tests/
 │   ├── test_evidence.py         word normalization, matching, find_evidence, page rendering
 │   ├── test_functions.py        both Inngest functions, run with the SDK's mocked runner
 │   ├── test_models.py           Pydantic models round-trip; run output contracts
-│   ├── test_point_ids.py        deterministic point IDs (ADR-0004)
+│   ├── test_point_ids.py        deterministic point IDs (ADR-0004, ADR-0012)
 │   ├── test_rag_client.py       event sending and run polling, with HTTP faked
-│   └── test_sources.py          source file lookup and snippet choice (ui/sources.py)
+│   ├── test_sources.py          source file lookup, grouping by document, snippet choice (ui/sources.py)
+│   └── test_uploads.py          uploads/<doc_id>/<name>: save, conflicts, replaced versions (ui/uploads.py)
 ├── integration/
-│   └── test_vector_db.py        QdrantStorage on a temporary collection
+│   ├── test_vector_db.py        QdrantStorage on a temporary collection: search, count, delete, filters, indexes
+│   └── test_document_identity.py  KI-1 / KI-4 end to end: the real ingest function on a temporary collection
 ├── smoke/
 │   └── test_inngest_endpoint.py GET /api/inngest through FastAPI's TestClient
 └── e2e/
@@ -156,7 +158,7 @@ tests/
 - **Embeddings:** take the `fake_openai` fixture; `fake_openai.embeddings.calls` lists the requests.
 - **Qdrant:** in `tests/integration/test_vector_db.py`, the `storage` fixture gives a `QdrantStorage` on a fresh collection.
 - **Inngest functions:** `mocked.trigger(main.rag_query_pdf_ai, event, client, step_stubs={"llm-answer": ...})`, as in `tests/unit/test_functions.py`. The runner is experimental in the SDK; keep such tests in that file.
-- **Logic in the UI:** put it in a module without Streamlit (`ui/sources.py`, `ui/evidence.py`) and test it there; `ui/app.py` is covered only by the manual test plan.
+- **Logic in the UI:** put it in a module without Streamlit (`ui/sources.py`, `ui/uploads.py`, `ui/evidence.py`) and test it there; `ui/app.py` is covered only by the manual test plan.
 
 ### 4.5 Tests that guard decisions
 
@@ -164,7 +166,9 @@ Some tests fail on purpose when a decision changes. Update them only when the ch
 
 | Test | Guards |
 |---|---|
-| `test_point_ids.py::test_point_id_known_value` | The point ID formula. Changing it duplicates every stored document on its next ingestion. |
+| `test_point_ids.py::test_point_id_known_value` | The point ID formula. Changing it gives every stored document new IDs on its next ingestion. |
+| `test_document_identity.py` | Document identity ([ADR-0012](adr/0012-content-hash-document-identity.md)): no stale chunks after re-ingesting a shorter file (KI-1), same-name files coexist with *replace* off (KI-4), legacy 0.1.0 points are removed by *replace*. They fail if `delete-old` is removed. |
+| `test_functions.py::test_ingest_concurrency_config` | One ingestion per `source_name` at a time, so two runs never delete each other's points. |
 | `test_answer.py::test_user_prompt_snapshot` | The exact prompt text. |
 | `test_answer.py::test_answer_format_schema_is_strict` | The strict JSON schema required by OpenAI structured outputs. |
 | `test_inngest_endpoint.py` | Function IDs and event names used by the UI and the dashboard. |
@@ -181,8 +185,8 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 |---|---|---|
 | T1 | `curl http://127.0.0.1:8000/api/inngest` | `"function_count": 2`, `"mode": "dev"` |
 | T2 | Open the UI with the Inngest dev server stopped | Error "Can't reach the Inngest dev server" and the start commands |
-| T3 | Ingest one PDF | Status "Done", toast, file listed with N > 0 chunks; Inngest run `RAG: Ingest PDF` completed; Qdrant `docs` gains N points |
-| T4 | Ingest the same PDF again | Same N; the Qdrant point count doesn't change |
+| T3 | Ingest one PDF | Status "Done", toast, file listed with N > 0 chunks; Inngest run `RAG: Ingest PDF` completed with steps `load-and-chunk`, `delete-old`, `embed-and-upsert-1…`; output has `doc_id`, `ingested: N`; Qdrant `docs` gains N points, each with `doc_id`; the file is in `uploads/<doc_id>/` |
+| T4 | Ingest the same PDF again | Same N; output `deleted: N`; the Qdrant point count doesn't change |
 | T5 | Ingest two PDFs at once | Both listed; two completed runs |
 | T6 | Ask a question answered in the PDF | Answer plus "Sources · 1 file(s), 5 passages" with pages |
 | T7 | Click the source | Right-hand drawer, background blurred, no scrollbar on the drawer; Evidence view with one highlighted quote at a time and ‹ › navigation across evidences; "Whole document" view one page at a time; zoom 100–275 % changes the image size (the image area scrolls); download icon in the toolbar |
@@ -190,7 +194,11 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 | T9 | Set "Passages to retrieve" to 1, then ask | "1 passages"; the `embed-and-search` output in Inngest has one context |
 | T10 | Stop Qdrant, ask a question | The run fails and retries in Inngest; the UI shows "Couldn't get an answer: the run failed…" |
 | T11 | Clear chat | History empty; documents still searchable |
-| T12 | Restart everything, ask about a PDF ingested earlier | Answered; source preview still works (file is in `uploads/`) |
+| T12 | Restart everything, ask about a PDF ingested earlier | Answered; source preview still works (file is in `uploads/<doc_id>/`) |
+| T13 | Ingest `GraphTheory.pdf`. Make a 1-page copy with the same name (`mkdir -p short && uv run python -c "import pymupdf; d=pymupdf.open('GraphTheory.pdf'); d.select([0]); d.save('short/GraphTheory.pdf')"`) and ingest it with *Replace* on | The status says the previous version was replaced. In the Qdrant dashboard, filtering `source = GraphTheory.pdf` shows only the new chunk count, all with the new `doc_id`; `uploads/` has only the new folder for that name. A question about page 2+ no longer cites it |
+| T14 | Turn *Replace* off and ingest the original `GraphTheory.pdf` again. Ask a question covered by page 1 | Two `uploads/<doc_id>/GraphTheory.pdf` folders; the sidebar lists both with a short ID. Sources lists two `GraphTheory.pdf · xxxxxx` entries when both are retrieved, and each preview opens its own PDF (one page vs. full) |
+| T15 | With old 0.1.0 data in Qdrant, ask a question, open the source, then re-upload that file with *Replace* on | Before: the answer and preview work as in 0.1.0. After: the points have `doc_id`; the old-style points and `uploads/<name>` are gone |
+| T16 | With *Replace* on, select two different files with the same name in one upload and click **Ingest** | Error naming the file; nothing is ingested |
 
 ---
 
@@ -217,7 +225,8 @@ import datetime
     fn_id="RAG: Ingest PDF",
     trigger=inngest.TriggerEvent(event="rag/ingest_pdf"),
     throttle=inngest.Throttle(limit=2, period=datetime.timedelta(minutes=1)),
-    rate_limit=inngest.RateLimit(limit=1, period=datetime.timedelta(hours=4), key="event.data.source_id"),
+    rate_limit=inngest.RateLimit(limit=1, period=datetime.timedelta(hours=4), key="event.data.source_name"),
+    concurrency=[inngest.Concurrency(limit=1, key="event.data.source_name")],  # already set: keep it (ADR-0012)
 )
 ```
 

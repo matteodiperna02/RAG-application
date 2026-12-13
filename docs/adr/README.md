@@ -7,7 +7,7 @@ An ADR records one significant design decision: the context, the decision and it
 | [0001](0001-inngest-for-orchestration.md) | Inngest orchestrates the workflows | Accepted | 2026-12-07 |
 | [0002](0002-qdrant-as-vector-store.md) | Qdrant in Docker as the vector store | Accepted | 2026-12-07 |
 | [0003](0003-openai-models.md) | OpenAI `text-embedding-3-large` and `gpt-4o-mini` | Accepted | 2026-12-08 |
-| [0004](0004-deterministic-point-ids.md) | Deterministic point IDs for idempotent ingestion | Accepted | 2026-12-08 |
+| [0004](0004-deterministic-point-ids.md) | Deterministic point IDs for idempotent ingestion | Accepted, amended by 0012 | 2026-12-08 |
 | [0005](0005-page-aware-chunking.md) | Chunk page by page and store the page number | Accepted | 2026-12-08 |
 | [0006](0006-ui-talks-to-backend-through-inngest.md) | The UI talks to the backend only through Inngest | Accepted | 2026-12-08 |
 | [0007](0007-structured-answer-with-evidence.md) | Structured JSON answer with verbatim evidence | Accepted | 2026-12-08 |
@@ -15,6 +15,7 @@ An ADR records one significant design decision: the context, the decision and it
 | [0009](0009-single-package-src-layout.md) | One `src/` package with `backend` and `ui` subpackages | Accepted | 2026-12-08 |
 | [0010](0010-batched-ingestion-steps.md) | Ingest in batches, one Inngest step per batch | Accepted | 2026-12-08 |
 | [0011](0011-testing-strategy.md) | Automated tests: pytest, three levels, no network by default | Accepted | 2026-12-08 |
+| [0012](0012-content-hash-document-identity.md) | A document is identified by the hash of its bytes | Accepted | 2026-12-13 |
 
 ## Template
 

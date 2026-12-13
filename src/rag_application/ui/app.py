@@ -9,33 +9,52 @@ from pathlib import Path
 
 import streamlit as st
 
-from rag_application.config import DEFAULT_TOP_K, UPLOADS_DIR
+from rag_application.config import DEFAULT_TOP_K
 from rag_application.ui import evidence, rag_client
-from rag_application.ui.sources import evidence_snippets, find_source_file
+from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations
+from rag_application.ui.uploads import remove_other_versions, same_name_conflicts, save_upload
 
 st.set_page_config(page_title="Ask your PDFs", page_icon="📄", layout="centered")
 
 ss = st.session_state
 ss.setdefault("messages", [])  # chat history: {"role", "content", "sources", "num_contexts", "citations", "error"}
-ss.setdefault("documents", {})  # filename -> chunks stored, for files ingested this session
+ss.setdefault("documents", {})  # doc_id -> {"name", "chunks"}, for files ingested this session
 ss.setdefault("uploader_key", 0)  # bumped to clear the uploader after a successful ingest
 
 
-def ingest(files) -> None:
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+def ingest(files, replace: bool) -> None:
+    if replace and (conflicts := same_name_conflicts([(f.name, f.getvalue()) for f in files])):
+        st.error(
+            f"Different files with the same name in this upload: {', '.join(conflicts)}. "
+            "Turn off “Replace documents with the same name” to keep them all, or upload them one at a time."
+        )
+        return
     failed = False
     with st.status(f"Ingesting {len(files)} file(s)…", expanded=True) as status:
         for f in files:
             st.write(f"Reading and indexing **{f.name}**…")
-            path = UPLOADS_DIR / f.name
-            path.write_bytes(f.getbuffer())
+            doc_id, path = save_upload(f.getvalue(), f.name)  # uploads/<doc_id>/<name> (ADR-0012)
             try:
-                ss.documents[f.name] = rag_client.ingest_pdf(path, source_id=f.name)
+                out = rag_client.ingest_pdf(path, source_name=f.name, replace=replace)
             except Exception as e:
                 failed = True
                 st.error(f"{f.name}: {e}")
+                continue
+            if replace:
+                remove_other_versions(f.name, doc_id)
+                ss.documents = {k: d for k, d in ss.documents.items() if d["name"] != f.name}
+            ss.documents[doc_id] = {"name": f.name, "chunks": out["ingested"]}
+            replaced = replace and out["deleted"] > 0
+            if out["ingested"] == 0:
+                failed = True
+                st.warning(
+                    f"{f.name}: no text found (scanned PDF?), nothing was indexed."
+                    + (" The previous version was removed." if replaced else "")
+                )
+            elif replaced:
+                st.write(f"Replaced the previous version of **{f.name}**.")
         if failed:
-            status.update(label="Some files could not be ingested", state="error")
+            status.update(label="Some files were not indexed", state="error")
             return
         status.update(label="Done", state="complete", expanded=False)
     st.toast(f"Ingested {len(files)} file(s)", icon="✅")
@@ -47,7 +66,7 @@ def ingest(files) -> None:
 def locate_evidence(
     path: str, modified: float, snippets: tuple[tuple[int | None, str], ...], version: int = evidence.FORMAT_VERSION
 ) -> evidence.Evidence:
-    # `modified` is part of the cache key, so a re-uploaded file with the same name is searched again;
+    # `modified` is part of the cache key, so a file rewritten at the same path is searched again;
     # `version` too, so results cached by an older shape of Evidence are never returned after an upgrade
     return evidence.find_evidence(Path(path), list(snippets))
 
@@ -224,25 +243,21 @@ def open_preview(path: Path, citations: list[dict]) -> None:
 
 
 def render_sources(m: dict, msg_index: int) -> None:
-    sources = m.get("sources") or []
-    if not sources:
+    if not m.get("sources"):
         return
-    citations = m.get("citations") or []
-    by_source = {s: [c for c in citations if c.get("source") == s] for s in sources}
-    # Files the model quoted first, then alphabetical
-    sources = sorted(sources, key=lambda s: (not any(c.get("quotes") for c in by_source[s]), s))
+    # One line per document, not per name: two files with the same name are listed apart (ADR-0012)
+    groups = group_citations(m.get("citations") or [], m["sources"])
 
-    label = f"Sources · {len(sources)} file(s)"
+    label = f"Sources · {len(groups)} file(s)"
     if m.get("num_contexts"):
         label += f", {m['num_contexts']} passages"
     st.caption(label)
-    for i, source in enumerate(sources):
-        path = find_source_file(source)
-        cits = by_source[source]
+    for i, g in enumerate(groups):
+        cits = g.citations
+        path = find_source_file(cits[0]["source"] if cits else g.name, g.doc_id)
         quoted = [c for c in cits if c.get("quotes")]
         pages = sorted({c["page"] for c in (quoted or cits) if c.get("page")})
-        name = Path(source).name
-        text = f"📄 {name}" + (f" · p. {', '.join(map(str, pages))}" if pages else "")
+        text = f"📄 {g.label}" + (f" · p. {', '.join(map(str, pages))}" if pages else "")
         if cits and not quoted:
             text += " (retrieved, not quoted)"
         if path is None:
@@ -283,15 +298,23 @@ with st.sidebar:
         type=["pdf"],
         accept_multiple_files=True,
         key=f"uploader_{ss.uploader_key}",
-        help="Files are saved to uploads/ and indexed in Qdrant.",
+        help="Files are saved to uploads/<content hash>/ and indexed in Qdrant.",
+    )
+    replace = st.checkbox(
+        "Replace documents with the same name",
+        value=True,
+        help="On: a stored document with the same file name is removed, so only this version is searched. "
+        "Off: a file with the same name as a stored document is added next to it instead of replacing it.",
     )
     if st.button("Ingest", type="primary", disabled=not files, width="stretch"):
-        ingest(files)
+        ingest(files, replace)
 
     if ss.documents:
         st.caption("Ingested this session")
-        for name, chunks in ss.documents.items():
-            st.markdown(f"✅ **{name}** · {chunks} chunks")
+        names = [d["name"] for d in ss.documents.values()]
+        for doc_id, d in ss.documents.items():
+            short = f" · {doc_id[:6]}" if names.count(d["name"]) > 1 else ""
+            st.markdown(f"✅ **{d['name']}**{short} · {d['chunks']} chunks")
 
     st.divider()
     st.header("Settings")

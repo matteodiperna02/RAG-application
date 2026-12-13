@@ -13,7 +13,7 @@ from inngest.experimental import mocked
 
 from rag_application.backend import main
 from rag_application.backend.data_loader import file_sha256, load_and_chunk_pdf
-from rag_application.backend.vector_db import point_id
+from rag_application.backend.vector_db import point_id, stale_points_filter
 
 
 @pytest.fixture
@@ -22,13 +22,20 @@ def client():
 
 
 class FakeStorage:
-    """Stands in for QdrantStorage: records upserts, returns canned search results."""
+    """Stands in for QdrantStorage: records calls in order, returns canned results."""
 
+    calls: list = []  # ("delete", filter) / ("upsert", ids), in call order
     upserts: list = []
     search_result: dict = {}
+    delete_result: int = 0
 
     def upsert(self, ids, vectors, payloads):
+        FakeStorage.calls.append(("upsert", ids))
         FakeStorage.upserts.append((ids, vectors, payloads))
+
+    def delete(self, query_filter):
+        FakeStorage.calls.append(("delete", query_filter))
+        return FakeStorage.delete_result
 
     def search(self, query_vector, top_k):
         FakeStorage.searches.append((query_vector, top_k))
@@ -37,61 +44,125 @@ class FakeStorage:
 
 @pytest.fixture
 def storage(monkeypatch):
-    FakeStorage.upserts, FakeStorage.searches, FakeStorage.search_result = [], [], {}
+    FakeStorage.calls, FakeStorage.upserts, FakeStorage.searches = [], [], []
+    FakeStorage.search_result, FakeStorage.delete_result = {}, 0
     monkeypatch.setattr(main, "QdrantStorage", FakeStorage)
     return FakeStorage
 
 
-def ingest_event(path, source_id="long.pdf"):
-    return inngest.Event(name="rag/ingest_pdf", data={"pdf_path": str(path), "source_id": source_id})
+def ingest_event(path, **data):
+    data.setdefault("source_name", "long.pdf")
+    return inngest.Event(name="rag/ingest_pdf", data={"pdf_path": str(path), **data})
+
+
+def deletes(storage):
+    return [f for kind, f in storage.calls if kind == "delete"]
 
 
 # --- Ingest -----------------------------------------------------------------------------------
-def test_ingest_batches_and_ids(client, storage, fake_openai, long_pdf, monkeypatch):
+def test_ingest_uses_content_hash_ids(client, storage, fake_openai, long_pdf, monkeypatch):
     monkeypatch.setattr(main, "EMBED_BATCH_SIZE", 2)
     chunks, pages = load_and_chunk_pdf(str(long_pdf))
     n = len(chunks)
+    doc_id = file_sha256(str(long_pdf))
 
     res = mocked.trigger(main.rag_ingest_pdf, ingest_event(long_pdf), client)
 
     assert res.status is mocked.Status.COMPLETED, res.error
-    assert res.output == {"ingested": n}
     assert len(storage.upserts) == math.ceil(n / 2)
     ids = [i for batch_ids, _, _ in storage.upserts for i in batch_ids]
     payloads = [p for _, _, batch in storage.upserts for p in batch]
-    assert ids == [point_id("long.pdf", i) for i in range(n)]
+    assert ids == [point_id(doc_id, i) for i in range(n)]
     assert [p["page"] for p in payloads] == pages
     assert [p["text"] for p in payloads] == chunks
+    assert [p["chunk_index"] for p in payloads] == list(range(n))
     assert {p["source"] for p in payloads} == {"long.pdf"}
+    assert {p["doc_id"] for p in payloads} == {doc_id}
 
 
-def test_ingest_source_id_defaults_to_path(client, storage, fake_openai, simple_pdf):
-    event = inngest.Event(name="rag/ingest_pdf", data={"pdf_path": str(simple_pdf)})
+def test_ingest_output(client, storage, fake_openai, simple_pdf):
+    storage.delete_result = 4
+    res = mocked.trigger(main.rag_ingest_pdf, ingest_event(simple_pdf, source_name="simple.pdf"), client)
+    assert res.status is mocked.Status.COMPLETED, res.error
+    assert res.output == {
+        "doc_id": file_sha256(str(simple_pdf)),
+        "source_name": "simple.pdf",
+        "ingested": len(load_and_chunk_pdf(str(simple_pdf))[0]),
+        "deleted": 4,
+    }
+
+
+def test_ingest_deletes_before_upsert(client, storage, fake_openai, long_pdf, monkeypatch):
+    """KI-1: the old points are removed before any new one is stored, exactly once."""
+    monkeypatch.setattr(main, "EMBED_BATCH_SIZE", 2)
+    res = mocked.trigger(main.rag_ingest_pdf, ingest_event(long_pdf), client)
+    assert res.status is mocked.Status.COMPLETED, res.error
+    kinds = [kind for kind, _ in storage.calls]
+    assert kinds[0] == "delete"
+    assert kinds.count("delete") == 1
+    assert len(kinds) > 1
+
+
+@pytest.mark.parametrize(
+    "data, replace",
+    [({}, True), ({"replace": True}, True), ({"replace": False}, False)],
+    ids=["default", "true", "false"],
+)
+def test_ingest_replace_flag(client, storage, fake_openai, simple_pdf, data, replace):
+    res = mocked.trigger(main.rag_ingest_pdf, ingest_event(simple_pdf, source_name="r.pdf", **data), client)
+    assert res.status is mocked.Status.COMPLETED, res.error
+    assert deletes(storage) == [stale_points_filter(file_sha256(str(simple_pdf)), "r.pdf", replace)]
+
+
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        ({"source_name": "new.pdf", "source_id": "old.pdf"}, "new.pdf"),
+        ({"source_id": "old.pdf"}, "old.pdf"),  # 0.1.0 field name, still accepted
+        ({}, "simple.pdf"),  # the file name, not the whole path
+    ],
+    ids=["source_name", "source_id-alias", "file-name"],
+)
+def test_ingest_source_name_fallbacks(client, storage, fake_openai, simple_pdf, data, expected):
+    event = inngest.Event(name="rag/ingest_pdf", data={"pdf_path": str(simple_pdf), **data})
     res = mocked.trigger(main.rag_ingest_pdf, event, client)
     assert res.status is mocked.Status.COMPLETED, res.error
-    assert storage.upserts[0][2][0]["source"] == str(simple_pdf)
+    assert res.output["source_name"] == expected
+    assert storage.upserts[0][2][0]["source"] == expected
+
+
+def test_ingest_concurrency_config():
+    """Ingestions of the same name never overlap (ADR-0012)."""
+    config = main.rag_ingest_pdf.get_config("http://test/api/inngest").main
+    assert [(c.limit, c.key) for c in config.concurrency] == [(1, "event.data.source_name")]
 
 
 def test_ingest_pdf_without_text(client, storage, fake_openai, empty_pdf):
+    """No text: nothing is stored, but the old points are still removed (the current version is empty)."""
     res = mocked.trigger(main.rag_ingest_pdf, ingest_event(empty_pdf), client)
     assert res.status is mocked.Status.COMPLETED, res.error
-    assert res.output == {"ingested": 0}
+    assert res.output["ingested"] == 0
     assert storage.upserts == []
+    assert len(deletes(storage)) == 1
     assert fake_openai.embeddings.calls == []
 
 
 def test_ingest_fails_if_file_changed(client, storage, fake_openai, simple_pdf):
     """The plan's hash no longer matches the file: NonRetriableError, nothing stored (ADR-0010)."""
     stale_plan = {
-        "source_id": "simple.pdf",
-        "file_hash": "0" * 64,
+        "doc_id": "0" * 64,
+        "source_name": "simple.pdf",
+        "replace": True,
         "num_chunks": 3,
         "num_pages": 3,
         "batch_size": 100,
     }
-    assert file_sha256(str(simple_pdf)) != stale_plan["file_hash"]
+    assert file_sha256(str(simple_pdf)) != stale_plan["doc_id"]
     res = mocked.trigger(
-        main.rag_ingest_pdf, ingest_event(simple_pdf), client, step_stubs={"load-and-chunk": stale_plan}
+        main.rag_ingest_pdf,
+        ingest_event(simple_pdf),
+        client,
+        step_stubs={"load-and-chunk": stale_plan, "delete-old": {"deleted": 0}},
     )
     assert res.status is mocked.Status.FAILED
     assert "changed during ingestion" in str(res.error)
