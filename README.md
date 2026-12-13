@@ -357,17 +357,54 @@ Full walkthrough with all screenshots, from the empty start page to scoped quest
 
 The project follows [Semantic Versioning](https://semver.org/); every change is listed in the [CHANGELOG](CHANGELOG.md).
 
-**Current version: `0.3.0`.** Version `0.3.0` (2026-12-13) adds the document library: every stored document is listed in the sidebar, can be opened, and can be selected to limit questions to it; answers list only the documents the model quoted; the sidebar was redesigned (collapsible sections, fixed width, light and dark theme), and pages load in under a second instead of ~15 s ([ADR-0013](docs/adr/0013-document-library-and-scoped-questions.md), [ADR-0014](docs/adr/0014-poll-runs-through-graphql.md)).
+**Current version: `0.3.0`.** Below, every published version with the features it added; the technical details of each change are in the [CHANGELOG](CHANGELOG.md).
 
-**Version `0.2.0`, a stable base.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. Version `0.1.0` (2026-12-08) was a working prototype; `0.2.0` solved the three issues that kept it from being a starting point for more complete RAG projects, because every later feature depends on them:
+### 12.1 Version `0.3.0` (2026-12-13): document library
 
-| # | Issue | Why it blocks reuse | Done when |
-|---|---|---|---|
-| 1 | ✅ **No automated tests** ([KI-10](docs/known-issues.md#3-resolved)) | Every change to chunking, retrieval, the prompt or the evidence matching could silently break the pipeline; the only check was the manual test plan. | **Done:** `uv run pytest` runs unit tests that need no network (evidence matching, answer parsing, chunking, and more), integration tests on a temporary Qdrant collection and a smoke test of `/api/inngest` ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)). |
-| 2 | ✅ **Large PDFs can fail at ingestion** ([KI-2](docs/known-issues.md#3-resolved)) | All chunks of a PDF went to OpenAI in a single embeddings request, so real-world documents (manuals, reports, contracts) could exceed the request limits. | **Done:** chunks are embedded and stored in batches of 100, one Inngest step per batch ([ADR-0010](docs/adr/0010-batched-ingestion-steps.md)). |
-| 3 | ✅ **Unreliable document identity on re-ingestion** ([KI-1, KI-4](docs/known-issues.md#3-resolved)) | Re-uploading a shorter version of a file left its old extra chunks in Qdrant, and two different files with the same name overwrote each other, so answers could cite outdated or wrong content. | **Done:** a step `delete-old` removes a document's existing points before its new ones are stored, and each document is identified by the SHA-256 of its bytes instead of its file name, with a *Replace documents with the same name* option ([ADR-0012](docs/adr/0012-content-hash-document-identity.md)). |
+Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as a source.
 
-**Upgrading from 0.1.0:** documents ingested before this change have no content hash. They stay searchable, and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
+| Feature | What it does |
+|---|---|
+| **Document library** | The sidebar lists every document stored in Qdrant, also from earlier sessions, with its number of chunks; **↻** reloads it and a search box appears from 6 documents ([ADR-0013](docs/adr/0013-document-library-and-scoped-questions.md)). |
+| **Open a document from the library** | Clicking a name opens the document in the preview panel, page by page, without asking a question first. |
+| **Questions about selected documents** | Unchecked documents are left out of the next questions (**All** / **None** change the whole selection); the question shows its scope (*Asked about 1 of 2 documents*). The filter is applied inside Qdrant, so the top-k passages all come from the selected documents. |
+| **Only quoted documents as sources** | Under an answer, only the documents the model quoted are listed; those retrieved but not quoted are no longer shown as evidence. |
+| **Redesigned sidebar** | Brand header and three collapsible sections (**Add documents**, **Library**, **Retrieval**), styled as cards; a footer with the backend status and **Clear chat**; *Replace documents with the same name* is a toggle. The sidebar has a fixed width: it can be collapsed but not resized. |
+| **Light and dark theme** | Light, Dark or System, chosen from the **⋮** menu → Settings. |
+| **Fast page loads** | Run results are read through the Inngest dev server's GraphQL API: the page and the library load in ~0.4 s instead of ~15 s, and every answer arrives ~15 s sooner ([ADR-0014](docs/adr/0014-poll-runs-through-graphql.md)). |
+| **New Inngest function** | `RAG: List documents` (event `rag/list_documents`), which the library uses; the query event accepts `doc_ids` and `legacy_sources` to limit the search. |
+| **One-command start** | `./start.sh` checks the prerequisites, starts Qdrant, backend, Inngest and UI in order, and stops them all with `Ctrl+C` ([§ 7](#7-running-the-application)). |
+
+### 12.2 Version `0.2.0` (2026-12-13): a stable base
+
+Solved the three issues that kept the prototype from being a starting point for more complete RAG projects, because every later feature depends on them.
+
+| Feature | What it does |
+|---|---|
+| **Automated tests** | `uv run pytest` runs unit tests without network (evidence matching, answer parsing, chunking, embeddings, the UI client, both Inngest functions), integration tests on a temporary Qdrant collection, a smoke test of `/api/inngest` and an opt-in paid test against OpenAI ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)). Solves KI-10. |
+| **Large PDFs** | Chunks are embedded and stored in batches of 100, one Inngest step per batch, so a failed batch is retried alone and documents with hundreds of pages ingest ([ADR-0010](docs/adr/0010-batched-ingestion-steps.md)). Solves KI-2. |
+| **Reliable document identity** | A document is identified by the SHA-256 of its bytes (`doc_id`), not by its name: the same file is never duplicated, and two different files with the same name coexist, in Qdrant and in `uploads/<doc_id>/`. Solves KI-4. |
+| **No stale chunks** | A step `delete-old` removes a document's earlier points before its new ones are stored, so a shorter version leaves no outdated passages ([ADR-0012](docs/adr/0012-content-hash-document-identity.md)). Solves KI-1. |
+| **Replace documents with the same name** | Option in the sidebar (on by default): on, a new file replaces the stored one with its name; off, both are kept and listed apart. |
+| **New PDF preview** | Clicking a source opens a panel on the right, with the chat blurred behind it: **Evidence** view (one highlighted quote at a time) and **Whole document** view (page by page), with navigation, zoom from 100 % to 275 % and download. |
+| **Configurable settings** | Single `config.py`, with optional overrides `QDRANT_URL`, `QDRANT_COLLECTION`, `INNGEST_DEV_URL`, `RAG_UPLOADS_DIR`; `.env.example` template. |
+| **Single package** | Code in `src/rag_application/` with `backend/` and `ui/` subpackages ([ADR-0009](docs/adr/0009-single-package-src-layout.md)). |
+| **Documentation and demo** | Architecture, interfaces, configuration, development guide, troubleshooting, known issues, ADRs, and the [demo walkthrough](docs/demo.md) with screenshots. |
+
+**Upgrading from 0.1.0:** documents ingested by 0.1.0 have no content hash. They stay searchable (marked *0.1.0* in the library), and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
+
+### 12.3 Version `0.1.0` (2026-12-08): working prototype
+
+The first end-to-end RAG pipeline.
+
+| Feature | What it does |
+|---|---|
+| **PDF ingestion** | Inngest function `rag/ingest_pdf`: text extraction and chunking with LlamaIndex, OpenAI embeddings (`text-embedding-3-large`), storage in Qdrant with the page number of every chunk. |
+| **Grounded answers** | Inngest function `rag/query_pdf_ai`: question embedding, Qdrant search, answer from `gpt-4o-mini` through `step.ai.infer`, using only the retrieved passages. |
+| **Structured answers with evidence** | The model answers in JSON (answer + verbatim quotes), and each quote is attached to the passage it comes from. |
+| **Streamlit UI** | Upload of several PDFs, chat, adjustable top-k, list of sources with pages, preview with the quoted sentences highlighted and zoomed, embedded PDF viewer. |
+| **Observability** | Every ingestion and question is a traced run in the Inngest dashboard, with automatic retries. |
+| **Local stack** | FastAPI app serving the Inngest functions, Inngest dev server, Qdrant in Docker, uv project. |
 
 Later versions build on this base: flow control, deleting documents from the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
 

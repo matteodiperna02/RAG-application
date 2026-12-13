@@ -9,6 +9,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ### Added
 - **Document library** in the sidebar: every document stored in Qdrant, from all sessions, with its chunk count. Click a name to read the document in the preview drawer; uncheck documents to leave them out of questions (**All** / **None**, **↻** to reload). Replaces the "Ingested this session" list. Part of KI-7 ([ADR-0013](docs/adr/0013-document-library-and-scoped-questions.md)).
 - **Questions about selected documents:** optional `doc_ids` and `legacy_sources` on `rag/query_pdf_ai`, applied as a Qdrant filter inside the search, so `top_k` comes from the selected documents.
+- `start.sh`: starts Qdrant, backend, Inngest and UI with one command, with prerequisite checks, logs in `logs/` and a clean stop on `Ctrl+C`.
 - Inngest function `RAG: List documents` (event `rag/list_documents`, step `list-documents`); `QdrantStorage.list_documents()`; `vector_db.scope_filter()`; `search(..., query_filter)`; models `RAGDocument`, `RAGDocumentList`; `rag_client.list_documents()`; `ui/library.py`; `sources.quoted_groups()`.
 
 ### Changed
