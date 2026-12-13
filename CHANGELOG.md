@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+A stable base for building more complete RAG projects: automated tests (KI-10), batched ingestion for large PDFs (KI-2) and reliable document identity (KI-1, KI-4).
+
 ### Fixed
 - A boolean `passage` in the model's evidence (`true`) was read as passage 1; it is now ignored.
 - An `evidence` value that isn't a list, or an evidence entry that isn't an object, no longer makes the query function fail; it is ignored.
@@ -42,7 +46,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Replace documents with the same name** checkbox in the sidebar (on by default). Off: a file named like a stored document is added next to it. An upload with two different files of the same name is refused while it's on.
 - Ingest step `delete-old`; Inngest concurrency `limit=1` per `source_name`; payload fields `doc_id` and `chunk_index`; keyword payload indexes on `doc_id` and `source`; `QdrantStorage.count()` and `.delete()`; `vector_db.stale_points_filter()`; `ui/uploads.py`; `ui/sources.group_citations()`; models `RAGDeleteResult` and `RAGIngestResult`.
 - `tests/integration/test_document_identity.py`: KI-1 and KI-4 reproduced end to end on a real Qdrant collection.
-- **Automated tests** (KI-10, roadmap 0.2.0 item 1): `uv run pytest` runs about 160 tests in about 2 seconds ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)).
+- **Automated tests** (KI-10, roadmap 0.2.0 item 1): `uv run pytest` runs about 210 tests in a few seconds ([docs/development.md § 4](docs/development.md#4-tests), [ADR-0011](docs/adr/0011-testing-strategy.md)).
   - Unit tests, which run with sockets blocked: evidence matching, answer parsing and prompt, chunking, embeddings batching, point IDs, the UI client's polling, Pydantic models, UI source helpers, and both Inngest functions through the SDK's mocked runner.
   - Integration tests for `QdrantStorage` on a temporary Qdrant collection; skipped when Qdrant isn't running.
   - A smoke test of `/api/inngest`.
@@ -50,7 +54,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
   - Baseline coverage: 100 % of the package except `ui/app.py`.
 - Dev dependency group: `pytest`, `pytest-socket`, `pytest-cov`, `httpx`; pytest and coverage settings in `pyproject.toml`.
 - Test-only environment variables `QDRANT_TEST_URL` and `RUN_OPENAI_TESTS` ([docs/configuration.md](docs/configuration.md)).
-- [docs/plans/0.2.0-automated-tests.md](docs/plans/0.2.0-automated-tests.md): the implementation plan.
+- Implementation plans: [docs/plans/0.2.0-automated-tests.md](docs/plans/0.2.0-automated-tests.md), [docs/plans/0.2.0-document-identity.md](docs/plans/0.2.0-document-identity.md).
 - Demo walkthrough with screenshots ([docs/demo.md](docs/demo.md)), shown in the README.
 - README: current version and the roadmap to `0.2.0` (tests, batched embeddings, reliable document identity).
 - `.env.example` template; the setup step now copies it to `.env`.

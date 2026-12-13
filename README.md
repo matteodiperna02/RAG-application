@@ -6,7 +6,7 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 
 | Version | Status | Next version |
 |---|---|---|
-| **`0.1.0`** (2026-12-08) | Working local prototype: single machine, development mode | **`0.2.0`**: stable base for building more complete RAG projects ([roadmap](#12-version-and-roadmap)) |
+| **`0.2.0`** (2026-12-13) | Stable base for building more complete RAG projects: automated tests, large PDFs, reliable document identity. Single machine, development mode | Later versions build on this base, starting with flow control ([roadmap](#12-version-and-roadmap)) |
 
 ---
 
@@ -331,9 +331,7 @@ Full walkthrough with all screenshots, from the empty start page to the Inngest 
 
 The project follows [Semantic Versioning](https://semver.org/); every change is listed in the [CHANGELOG](CHANGELOG.md).
 
-**Current version: `0.1.0`.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. It is a working prototype: good for learning and demos, not yet a base to build on.
-
-**Next version: `0.2.0`, a stable base.** These three issues had to be solved before using this repository as the starting point for more complete RAG projects, because every later feature depends on them. All three are done.
+**Current version: `0.2.0`, a stable base.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. Version `0.1.0` (2026-12-08) was a working prototype; `0.2.0` solved the three issues that kept it from being a starting point for more complete RAG projects, because every later feature depends on them:
 
 | # | Issue | Why it blocks reuse | Done when |
 |---|---|---|---|
