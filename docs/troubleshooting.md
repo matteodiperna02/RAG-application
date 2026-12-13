@@ -21,7 +21,11 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | "Different files with the same name in this upload" | *Replace* is on and the selection has two different files with the same name: the last one would remove the others. | Turn *Replace* off to keep them all, or upload them one at a time. |
 | Status "no text found (scanned PDF?) … The previous version was removed." | A PDF without a text layer was ingested with *Replace* on: its earlier version was deleted and nothing new was stored. | Ingest a text-based version of the file. |
 | "N highlight(s) couldn't be located in the PDF" | The quote was paraphrased or the page has no text layer. | Expected occasionally; the text that wasn't located is shown under the warning. |
-| The sidebar doesn't list documents ingested earlier | The list only covers the current session. | They are still in Qdrant and searchable; see the Qdrant dashboard. |
+| "Couldn't load the library" in the sidebar | The `RAG: List documents` run failed (often Qdrant is down) or the backend isn't synced. | Check the run in the Inngest dashboard, start Qdrant, then click **↻**. Meanwhile questions search every document. |
+| A document is missing from the library | It was ingested after the list was loaded (another tab, the dashboard). | Click **↻**. |
+| The chat box is greyed out: "Select at least one document" | Every document is unchecked in the library. | Check at least one, or click **All**. |
+| A library entry can't be opened | Its PDF isn't in `uploads/` (ingested from another path, or deleted). | Upload the file again through the UI. |
+| An answer lists fewer files than expected, or "No source quoted" | Only the files the model quoted are listed; the others were retrieved as context but not used. | Expected. The full list of retrieved passages is in the `embed-and-search` output of the run in the Inngest dashboard. |
 
 ---
 

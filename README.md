@@ -6,7 +6,7 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 
 | Version | Status | Next version |
 |---|---|---|
-| **`0.2.0`** (2026-12-13) | Stable base for building more complete RAG projects: automated tests, large PDFs, reliable document identity. Single machine, development mode | Later versions build on this base, starting with flow control ([roadmap](#12-version-and-roadmap)) |
+| **`0.3.0`** (2026-12-13) | Stable base for building more complete RAG projects, now with a document library: list, open and select stored documents to scope questions; only quoted documents are shown as sources; redesigned sidebar with light and dark theme. Single machine, development mode | Later versions build on this base, starting with flow control ([roadmap](#12-version-and-roadmap)) |
 
 ---
 
@@ -35,10 +35,11 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 |---|---|
 | **PDF ingestion** | Upload one or more PDFs (up to 50 MB each, hundreds of pages) from the browser. Each one is split into chunks, embedded and stored in a vector database in batches of 100, with the page number of every chunk. |
 | **Grounded answers** | Questions are answered by `gpt-4o-mini` using only the top-k most similar passages (k is adjustable from 1 to 20). If the passages don't contain the answer, the model says so. |
-| **Sources and evidence** | Each answer lists the source files and pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. |
+| **Sources and evidence** | Each answer lists the files the model quoted, with pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. Files that were retrieved but not quoted aren't listed. |
+| **Document library** | The sidebar lists every stored document, from all sessions. Click one to read it; uncheck documents to leave them out of your questions. |
 | **Document identity** | A document is identified by the hash of its bytes, not its name. Re-uploading the same file never duplicates it, and a new version leaves no stale chunks behind. With **Replace documents with the same name** on, a new file replaces the stored one with that name; off, both are kept and listed apart. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
-| **Automated tests** | `uv run pytest` runs about 210 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
+| **Automated tests** | `uv run pytest` runs about 235 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
 
 ---
 
@@ -64,7 +65,7 @@ The system runs as four local processes:
                                                                                     (Docker)
 ```
 
-The UI never calls the API directly: it sends **events** (`rag/ingest_pdf`, `rag/query_pdf_ai`) to Inngest, which runs the matching function in the FastAPI app, and then reads the run's output back. Full details: [docs/architecture.md](docs/architecture.md).
+The UI never calls the API directly: it sends **events** (`rag/ingest_pdf`, `rag/query_pdf_ai`, `rag/list_documents`) to Inngest, which runs the matching function in the FastAPI app, and then reads the run's output back. Full details: [docs/architecture.md](docs/architecture.md).
 
 ---
 
@@ -99,19 +100,20 @@ RAG-application/
 ├── src/rag_application/            # Python package, installed in editable mode by `uv sync`
 │   ├── config.py                   #   Shared settings: models, chunking, Qdrant, Inngest, uploads
 │   ├── backend/                    #   Server side, run by uvicorn
-│   │   ├── main.py                 #     FastAPI app, Inngest client, the two Inngest functions
+│   │   ├── main.py                 #     FastAPI app, Inngest client, the three Inngest functions
 │   │   ├── answer.py               #     Prompt, answer JSON schema, answer parsing
 │   │   ├── data_loader.py          #     PDF → chunks with page numbers; OpenAI embeddings
 │   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, search; point IDs
 │   │   └── custom_types.py         #     Pydantic models passed between steps
 │   └── ui/                         #   Client side, run by Streamlit
-│       ├── app.py                  #     Sidebar, chat, source preview panel
+│       ├── app.py                  #     Sidebar (upload, library), chat, source preview panel
 │       ├── rag_client.py           #     Sends Inngest events and polls run results
 │       ├── evidence.py             #     Finds and highlights quotes in a PDF (PyMuPDF)
+│       ├── library.py              #     Stored documents: labels, which ones a question is about
 │       ├── sources.py              #     Maps a source to its PDF; groups citations by document
 │       └── uploads.py              #     Saves uploads as uploads/<doc_id>/<file name>
 ├── tests/                          # pytest suite: unit/, integration/, smoke/, e2e/ (see docs/development.md § 4)
-├── .streamlit/config.toml          # Streamlit settings (50 MB upload limit, no telemetry)
+├── .streamlit/config.toml          # Streamlit settings (50 MB upload limit, theme, no telemetry)
 ├── docs/                           # Project documentation (see docs/README.md)
 │   └── images/demo/                #   Demo screenshots
 ├── CHANGELOG.md                    # Version history
@@ -200,15 +202,32 @@ uv run pytest                       # all tests pass (integration tests are skip
 
 ## 7. Running the application
 
+### Quick start: one command
+
+```bash
+./start.sh
+```
+
+Run it from the project root. The script starts the four parts below in order, waits for each one to answer before starting the next, and opens http://localhost:8501 in the browser.
+
+- **Before starting**, it checks that `uv`, `docker` and `npx` are installed, that `.env` contains `OPENAI_API_KEY` and that ports 8000, 8288 and 8501 are free. If `.venv` is missing, it runs `uv sync`.
+- **Qdrant:** if Docker Desktop isn't running, the script opens it. It then starts `qdrantRagDb`, or creates it with the `docker run` of [Step 4](#step-4-create-the-qdrant-container) if it doesn't exist.
+- **Logs:** each process writes to `logs/backend.log`, `logs/inngest.log` and `logs/ui.log` (git-ignored). If a process fails, the script shows the last lines of its log.
+- **Stopping:** `Ctrl+C` stops the backend, Inngest and the UI. Qdrant is stopped only if the script started it. If any process exits on its own, the script stops the others.
+
+If you'd rather run each part yourself, for example to watch its output live, follow the steps below.
+
+### Manual start
+
 Start the four parts **in this order**, each in its own terminal, from the project root.
 
-### Terminal 0: Qdrant (port 6333)
+#### Terminal 0: Qdrant (port 6333)
 
 ```bash
 docker start qdrantRagDb            # if it isn't running already (check with: docker ps)
 ```
 
-### Terminal 1: FastAPI backend (port 8000)
+#### Terminal 1: FastAPI backend (port 8000)
 
 ```bash
 uv run uvicorn rag_application.backend.main:app --reload
@@ -218,7 +237,7 @@ uv run uvicorn rag_application.backend.main:app --reload
 - `--reload` restarts the server when a source file changes.
 - Wait for `Application startup complete.`
 
-### Terminal 2: Inngest dev server (port 8288)
+#### Terminal 2: Inngest dev server (port 8288)
 
 ```bash
 npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
@@ -228,7 +247,7 @@ npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
 - `--no-discovery` stops the dev server from scanning other ports, so it uses only the URL above.
 - Open http://localhost:8288 → **Apps** shows `rag_app` as synced; **Functions** lists `RAG: Ingest PDF` and `RAG: Query PDF`.
 
-### Terminal 3: Streamlit UI (port 8501)
+#### Terminal 3: Streamlit UI (port 8501)
 
 ```bash
 uv run streamlit run src/rag_application/ui/app.py
@@ -254,27 +273,30 @@ The browser opens at http://localhost:8501. If the page shows *"Can't reach the 
 1. **Add documents.** In the sidebar, under **Documents**, choose one or more PDFs (up to 50 MB each) and click **Ingest**. A status box shows the progress; when it's done, each file is listed with the number of chunks stored. The files are saved in `uploads/<doc_id>/`, where `doc_id` is the hash of the file's bytes.
 
    **Replace documents with the same name** (on by default) decides what happens when a stored document already has the file's name: on, the new file replaces it (use this for a new version); off, both are kept and searched (use this for two different files that happen to share a name). Uploading the exact same file again never creates a duplicate.
-2. **Set the retrieval depth (optional).** **Settings → Passages to retrieve** sets how many chunks are sent to the model (default 5). More passages give more context but are slower and cost more.
-3. **Ask a question** in the chat box at the bottom. The answer appears with a **Sources** line: file name and pages, files the model quoted first.
-4. **Check the evidence.** Click a source to open a preview:
+The sidebar has three sections, **Add documents**, **Library** and **Retrieval**: click a section's title to collapse or expand it. The sidebar itself has a fixed width and can be hidden with the **«** button at its top. To switch between the light and the dark theme, open the **⋮** menu at the top right (Light, Dark or System).
+
+2. **Choose the documents (optional).** The **Library** in the sidebar lists every document stored in Qdrant, also from earlier sessions, with its number of chunks (documents ingested by version 0.1.0 are marked *0.1.0*). Click a name to read the document in the preview panel. Uncheck the documents you want to leave out: questions search only the checked ones (**All** / **None** select everything or nothing; with nothing checked, the chat is disabled). New documents are checked when they're ingested; **↻** reloads the list.
+3. **Set the retrieval depth (optional).** **Retrieval → Passages to retrieve** sets how many chunks are sent to the model (default 5). More passages give more context but are slower and cost more.
+4. **Ask a question** in the chat box at the bottom. The answer appears with a **Sources** line: the files the model quoted, with pages, and how many passages were retrieved. Files that were retrieved but not quoted are context, not evidence, so they aren't listed.
+5. **Check the evidence.** Click a source to open a preview:
    the PDF opens in a panel on the right (drag its edge to resize it) and the chat behind it is blurred. There are two views:
    - **Evidence**: one highlighted sentence at a time, with the quote underneath;
    - **Whole document**: one page at a time, opening on the first page with evidence; those pages are highlighted and marked *evidence* in the page list.
 
    The toolbar above the image has the **‹ ›** buttons and the list to move between evidences or pages, the **zoom** (100–275 % of the PDF's own size, in steps of 25, or type a value), a ⚠ button listing quotes that couldn't be located, if any, and the **download** icon. The panel always fits the window: when the zoomed image is larger, only the image area scrolls.
 
-   If the model didn't quote that file, the retrieved passages are highlighted instead and the source is marked *"retrieved, not quoted"*.
-5. **Clear chat** in the sidebar starts a new conversation. Documents stay in Qdrant: they remain searchable after restarts, even though the sidebar only lists the files ingested in the current session.
+6. **Clear chat** at the bottom of the sidebar starts a new conversation. Documents stay in Qdrant: they remain in the library and searchable after restarts.
 
 Each question is answered independently: the model doesn't see earlier messages of the chat.
 
 ### Using it without the UI
 
-You can trigger both functions from the Inngest dashboard (**Functions → Invoke**, or **Events → Send event**):
+You can trigger the functions from the Inngest dashboard (**Functions → Invoke**, or **Events → Send event**):
 
 ```json
 { "name": "rag/ingest_pdf",   "data": { "pdf_path": "/absolute/path/to/file.pdf", "source_name": "file.pdf", "replace": true } }
 { "name": "rag/query_pdf_ai", "data": { "question": "What is this document about?", "top_k": 5 } }
+{ "name": "rag/list_documents", "data": {} }
 ```
 
 The run output appears under **Runs**. Full event and output schemas: [docs/interfaces.md](docs/interfaces.md).
@@ -287,7 +309,7 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 |---|---|
 | `uv run pytest` | All tests pass, in a few seconds. With Qdrant stopped, the integration tests are *skipped* with the reason. Details: [docs/development.md § 4](docs/development.md#4-tests). |
 | `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
-| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 2` and `"mode": "dev"` |
+| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
 | Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk`, `delete-old` and `embed-and-upsert-1` (one per 100 chunks); output `{"doc_id": "…", "source_name": "file.pdf", "ingested": N, "deleted": M}` |
 | Qdrant dashboard → **Collections** | `docs`, vector size 3072, distance Cosine; N new points, each with `doc_id` and `source` in its payload, and M points fewer from earlier copies |
@@ -301,7 +323,7 @@ The automated tests don't cover the Streamlit UI: for that, a step-by-step manua
 
 | Task | Command |
 |---|---|
-| Stop the UI, backend, Inngest | `Ctrl+C` in Terminals 1–3 |
+| Stop the UI, backend, Inngest | `Ctrl+C` in the `./start.sh` terminal, or in Terminals 1–3 if you started them by hand |
 | Stop Qdrant | `docker stop qdrantRagDb` |
 | Delete every ingested document | Qdrant dashboard → **Collections** → delete `docs` (recreated empty on the next run), or `docker stop qdrantRagDb && rm -rf qdrant_storage/*` |
 | Delete uploaded PDFs | `rm -rf uploads/` |
@@ -313,17 +335,21 @@ More Docker commands: [docs/technologies/docker.md § 6](docs/technologies/docke
 
 ## 11. Demo
 
-A question about `GraphTheory.pdf`, a short paper on graph theory: the answer is grounded in the document, and each quoted sentence is highlighted on its page.
+A question about `GraphTheory.pdf`, a short paper on graph theory: the answer is grounded in the document, only the quoted documents are listed as sources, and each quoted sentence is highlighted on its page.
 
 | Ask | Verify |
 |---|---|
-| ![Answer with sources](docs/images/demo/03-ui-answer.png) | ![Quoted sentence highlighted in the PDF](docs/images/demo/04-ui-evidence-page-1.png) |
+| ![Answer with its source](docs/images/demo/03-ui-answer.png) | ![Quoted sentence highlighted in the PDF](docs/images/demo/04-ui-evidence-page-1.png) |
+
+The sidebar library lists every stored document; unchecking some limits the next questions to the others:
+
+![A question scoped to one of two documents](docs/images/demo/13-ui-scoped-question.png)
 
 Every action is a traced Inngest run, with each step's timing and output:
 
 ![Inngest trace of a query run](docs/images/demo/12-inngest-run-trace.png)
 
-Full walkthrough with all screenshots, from the empty start page to the Inngest dashboard: **[docs/demo.md](docs/demo.md)**.
+Full walkthrough with all screenshots, from the empty start page to scoped questions and the Inngest dashboard: **[docs/demo.md](docs/demo.md)**.
 
 ---
 
@@ -331,7 +357,9 @@ Full walkthrough with all screenshots, from the empty start page to the Inngest 
 
 The project follows [Semantic Versioning](https://semver.org/); every change is listed in the [CHANGELOG](CHANGELOG.md).
 
-**Current version: `0.2.0`, a stable base.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. Version `0.1.0` (2026-12-08) was a working prototype; `0.2.0` solved the three issues that kept it from being a starting point for more complete RAG projects, because every later feature depends on them:
+**Current version: `0.3.0`.** Version `0.3.0` (2026-12-13) adds the document library: every stored document is listed in the sidebar, can be opened, and can be selected to limit questions to it; answers list only the documents the model quoted; the sidebar was redesigned (collapsible sections, fixed width, light and dark theme), and pages load in under a second instead of ~15 s ([ADR-0013](docs/adr/0013-document-library-and-scoped-questions.md), [ADR-0014](docs/adr/0014-poll-runs-through-graphql.md)).
+
+**Version `0.2.0`, a stable base.** The full RAG pipeline works end to end with one or more PDFs: ingestion with page numbers, retrieval across documents, answers grounded only in the retrieved passages, sources and highlighted evidence. Version `0.1.0` (2026-12-08) was a working prototype; `0.2.0` solved the three issues that kept it from being a starting point for more complete RAG projects, because every later feature depends on them:
 
 | # | Issue | Why it blocks reuse | Done when |
 |---|---|---|---|
@@ -341,7 +369,7 @@ The project follows [Semantic Versioning](https://semver.org/); every change is 
 
 **Upgrading from 0.1.0:** documents ingested before this change have no content hash. They stay searchable, and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
 
-Later versions build on this base: flow control, document management in the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
+Later versions build on this base: flow control, deleting documents from the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
 
 ---
 

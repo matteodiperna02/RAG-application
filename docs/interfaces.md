@@ -17,6 +17,7 @@ Contracts between the parts of the system: the Inngest events that start each wo
 |---|---|---|
 | `RAG: Ingest PDF` | `rag_ingest_pdf` | `rag/ingest_pdf` |
 | `RAG: Query PDF` | `rag_query_pdf_ai` | `rag/query_pdf_ai` |
+| `RAG: List documents` | `rag_list_documents` | `rag/list_documents` |
 
 ---
 
@@ -75,9 +76,13 @@ Answers one question from the indexed documents. Each question is independent: t
 |---|---|---|---|
 | `question` | string | yes | The user's question. |
 | `top_k` | integer | no | Number of passages to retrieve. Default `5`; the UI allows 1–20. |
+| `doc_ids` | string[] | no | Search only these documents (`doc_id` of documents ingested since 0.2.0). |
+| `legacy_sources` | string[] | no | Search only these documents ingested by 0.1.0, by name; matches only points without `doc_id`. |
+
+Without `doc_ids` and `legacy_sources` (or with both empty), every document is searched. With either, the filter is applied inside Qdrant, so `top_k` returns the best chunks of the selected documents. The UI sends them only when some documents are unchecked in the library [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
 
 ```json
-{ "name": "rag/query_pdf_ai", "data": { "question": "What is a bipartite graph?", "top_k": 5 } }
+{ "name": "rag/query_pdf_ai", "data": { "question": "What is a bipartite graph?", "top_k": 5, "doc_ids": ["3f2a9c1e…"] } }
 ```
 
 ### 3.2 Steps
@@ -111,7 +116,7 @@ Answers one question from the indexed documents. Each question is independent: t
 | `answer` | string | The model's answer. If the passages don't contain it, the answer says so. |
 | `sources` | string[] | Distinct `source` values of the retrieved passages, sorted. Two documents with the same name appear once here: tell them apart by `citations[].doc_id`. |
 | `num_contexts` | integer | Number of passages sent to the model. |
-| `citations` | `RAGCitation[]` | One entry per retrieved passage, most similar first. `quotes` holds the sentences the model quoted from that passage (empty if none). |
+| `citations` | `RAGCitation[]` | One entry per retrieved passage, most similar first. `quotes` holds the sentences the model quoted from that passage (empty if none). The UI shows as sources only the documents with at least one quote. |
 
 ### 3.4 LLM response schema (`ANSWER_FORMAT`)
 
@@ -125,6 +130,27 @@ The chat model must reply with JSON that matches this strict schema (OpenAI stru
 ```
 
 `passage` is 1-based and refers to the numbered passages in the prompt. Entries with an invalid passage number (out of range, not an integer, or a boolean) or an empty quote are dropped. If the reply isn't the expected JSON object, the raw text is used as `answer` and there is no evidence. The schema, prompt and parsing are in [backend/answer.py](../src/rag_application/backend/answer.py).
+
+---
+
+## 3b. Event `rag/list_documents`
+
+Lists every stored document, for the UI's library. No event data.
+
+| Step ID | Output |
+|---|---|
+| `list-documents` | `RAGDocumentList` |
+
+Run output:
+
+```json
+{ "documents": [
+    { "doc_id": null, "source": "Fact-Sheet.pdf", "chunks": 30 },
+    { "doc_id": "e2ddab7f…", "source": "GraphTheory.pdf", "chunks": 5 }
+] }
+```
+
+One entry per `doc_id`; documents ingested by 0.1.0 have `doc_id: null` and are grouped by name. Sorted by name (case-insensitive), then `doc_id`.
 
 ---
 
@@ -155,6 +181,8 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 
 | Model | Fields | Used as |
 |---|---|---|
+| `RAGDocument` | `doc_id: str \| None`, `source: str`, `chunks: int` | One stored document |
+| `RAGDocumentList` | `documents: list[RAGDocument]` | Output of `list-documents` and of the list run |
 | `RAGIngestPlan` | `doc_id: str`, `source_name: str`, `replace: bool`, `num_chunks: int`, `num_pages: int`, `batch_size: int` | Output of `load-and-chunk` |
 | `RAGDeleteResult` | `deleted: int` | Output of `delete-old` |
 | `RAGUpsertResult` | `ingested: int` | Output of each `embed-and-upsert-N` |
@@ -173,9 +201,10 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 |---|---|---|---|
 | `is_dev_server_up()` | `bool`: the Inngest dev server answers at `INNGEST_DEV_URL` | 2 s | — |
 | `ingest_pdf(path, source_name, replace=True)` | the run output of § 2.3 as a dict (`ingested` and `deleted` default to 0) | 1800 s | `RunFailed`, `TimeoutError`, `requests` errors |
-| `ask(question, top_k)` | the run output of § 3.3 as a dict | 120 s | `RunFailed`, `TimeoutError`, `requests` errors |
+| `ask(question, top_k, doc_ids=None, legacy_sources=None)` | the run output of § 3.3 as a dict; the scope fields are sent only when not empty | 120 s | `RunFailed`, `TimeoutError`, `requests` errors |
+| `list_documents()` | the `documents` list of § 3b | 60 s | `RunFailed`, `TimeoutError`, `requests` errors |
 
-Polling: `GET {INNGEST_DEV_URL}/v1/events/{event_id}/runs` every 0.5 s. A run counts as done with status `Completed`, `Succeeded`, `Success` or `Finished`, and as failed with `Failed` or `Cancelled`.
+Polling, every 0.2 s: first the dev server's GraphQL API, `POST {INNGEST_DEV_URL}/v0/gql` with `event(query: {eventId}) { functionRuns { status output } }`, which shows a run as soon as it ends; on any unexpected error, the REST API `GET {INNGEST_DEV_URL}/v1/events/{event_id}/runs`, which lists a run only ~15 s after it ends ([ADR-0014](adr/0014-poll-runs-through-graphql.md)). Statuses are compared case-insensitively. A run counts as done with status `Completed`, `Succeeded`, `Success` or `Finished`, and as failed with `Skipped`, `Failed` or `Cancelled`.
 
 ---
 
@@ -189,6 +218,6 @@ A change that breaks one of the contracts above makes one of these tests fail ([
 | Run outputs and Pydantic models (§ 2.3, § 3.3, § 5) | `tests/unit/test_models.py`, `tests/unit/test_functions.py` |
 | LLM response schema and prompt (§ 3.4) | `tests/unit/test_answer.py` (including an exact prompt snapshot) |
 | Point IDs (§ 4) | `tests/unit/test_point_ids.py` (pins a known ID) |
-| Qdrant payload and search output (§ 4) | `tests/integration/test_vector_db.py` |
+| Qdrant payload and search output, document list, scoped search (§ 3, § 3b, § 4) | `tests/integration/test_vector_db.py` |
 | Document identity: `delete-old`, `replace`, same-name documents (§ 2, § 4) | `tests/integration/test_document_identity.py` |
 | UI client API (§ 6) | `tests/unit/test_rag_client.py` |

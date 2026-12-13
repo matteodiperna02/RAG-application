@@ -21,7 +21,7 @@ Run it from the project root:
 uv run streamlit run src/rag_application/ui/app.py
 ```
 
-Streamlit reads [.streamlit/config.toml](../../.streamlit/config.toml) from the current folder: upload limit 50 MB per file, usage statistics off.
+Streamlit reads [.streamlit/config.toml](../../.streamlit/config.toml) from the current folder: upload limit 50 MB per file, a light and a dark theme with an indigo accent (`[theme.light]`, `[theme.dark]`; the user chooses in the ⋮ menu), usage statistics off.
 
 ---
 
@@ -43,24 +43,29 @@ Keeping transport and PDF logic out of `app.py` means they can be tested, or reu
 
 | Key | Content |
 |---|---|
-| `messages` | Chat history: `{"role", "content", "sources", "num_contexts", "citations", "error"}` |
-| `documents` | `doc_id` → `{"name", "chunks"}`, for files ingested in this session. Two documents with the same name are listed with a short `doc_id`. |
+| `messages` | Chat history: `{"role", "content", "sources", "num_contexts", "citations", "error", "scope_note"}` |
+| `library` | Every stored document `[{"doc_id", "source", "chunks"}]`, from `rag_client.list_documents()`; loaded on the first run, after each ingestion and on **↻** |
+| `library_error` | Why the library couldn't be loaded, or `None` |
+| `lib_sel_<key>` | Checkbox of each library document (`<key>` = `doc_id`, or `name:<source>` for 0.1.0 documents); new keys start checked |
+| `preview_path` | Set by a click on a library name; the main area pops it and opens the preview drawer |
 | `uploader_key` | Incremented after a successful ingest, to reset the file uploader |
 
 ### 3.2 Page structure, in execution order
 
 1. **Backend check:** if `rag_client.is_dev_server_up()` is false, show the error and the start commands, then `st.stop()`.
-2. **Sidebar → Documents:** file uploader (PDF only, multiple files), the checkbox **Replace documents with the same name** (default on) and the **Ingest** button. `ingest(files, replace)`:
+2. **Sidebar.** A fixed-width column (`SIDEBAR_WIDTH`, 340 px) that can be collapsed with Streamlit's own button but not resized: `SIDEBAR_CSS` hides the drag handle (`stSidebarResizeHandle` and the wrapper that catches the drag) and pins the width while the sidebar is open. A small brand header, then three **collapsible sections** (`st.expander` with a `key`, so each keeps its open/closed state across reruns), then a footer with the backend status and **Clear chat** (shown once there are messages). Colours, radii and borders come from `[theme]` and `[theme.sidebar]` in `.streamlit/config.toml`; the section cards, library rows and footer are styled by `SIDEBAR_CSS`, which targets Streamlit's `data-testid`s and the `st-key-…` classes of keyed containers (check them after a Streamlit upgrade).
+3. **Sidebar → Add documents** (open by default): file uploader (PDF only, multiple files), the toggle **Replace documents with the same name** (default on) and the **Ingest** button. `ingest(files, replace)`:
    - with *Replace* on, refuses an upload holding two different files with the same name (`uploads.same_name_conflicts`), since the last one would remove the others;
    - saves each file to `UPLOADS_DIR / <doc_id> / <name>` (`uploads.save_upload`; `doc_id` is the SHA-256 of the bytes, the same value the backend computes) and calls `rag_client.ingest_pdf(path, source_name=<name>, replace=replace)` inside an `st.status` box;
    - with *Replace* on, deletes the other PDFs with that name from `uploads/` (`uploads.remove_other_versions`) and says when a previous version was replaced. A PDF without text is reported as a warning ("no text found"), and also says if it removed the previous version;
-   - then shows a toast and resets the uploader.
-3. **Sidebar → Settings:** **Passages to retrieve** slider (1–20, default `DEFAULT_TOP_K`) and **Clear chat**.
-4. **Main area:** title, hint when the chat is empty, the history, and `st.chat_input`. A new question calls `rag_client.ask(question, top_k)` under a spinner, and the reply (or the error) is appended to `messages`.
+   - reloads the library, then shows a toast and resets the uploader.
+4. **Sidebar → Library** (open by default): a toolbar with "N of M selected", **All** / **None** and a **↻** button (`load_library`); a search box when there are more than `LIBRARY_SEARCH_FROM` (5) documents; one row per document: a checkbox (whether questions search it), the name as a tertiary button (truncated with an ellipsis when long) that opens the document in the drawer (**Whole document** view, `open_preview(path, [])`; disabled when the PDF isn't in `uploads/`), and the chunk count as a badge. The checkboxes use `persist_state="session"`, so a document hidden by the search keeps its selection. Labels come from `library.doc_label`: a short `doc_id` when names clash, *0.1.0* for old documents. More than `LIBRARY_ROWS` (7) rows scroll inside a `LIBRARY_HEIGHT` (320 px) container. The preview is opened from the main area (`preview_path`), not from inside the sidebar.
+5. **Sidebar → Retrieval** (closed by default): **Passages to retrieve** slider (1–20, default `DEFAULT_TOP_K`).
+6. **Main area:** title, the drawer if a library document was clicked, hint when the chat is empty, the history, and `st.chat_input`. A new question calls `rag_client.ask(question, top_k, **library.scope(library, selected))` under a spinner: no scope fields when every document is checked, otherwise `doc_ids` / `legacy_sources`, and the question gets the caption "Asked about N of M documents". With nothing checked, `st.chat_input` is disabled with a hint. The reply (or the error) is appended to `messages`.
 
 ### 3.3 Sources and preview
 
-`render_sources` groups the citations by **document** with `group_citations` (in `ui/sources.py`): by `doc_id`, or by name for points stored by 0.1.0. Two documents with the same name are two lines, labelled `report.pdf · 3f2a9c`. Files the model quoted come first and show the quoted pages; files that were only retrieved are marked *"retrieved, not quoted"*. `find_source_file(source, doc_id)` maps a group to its file: `UPLOADS_DIR / <doc_id> / <name>` when there's a `doc_id` (that exact version or nothing), otherwise an absolute path if it exists, then `UPLOADS_DIR / <name>`.
+`render_sources` groups the citations by **document** with `group_citations` (in `ui/sources.py`): by `doc_id`, or by name for points stored by 0.1.0. Two documents with the same name are two lines, labelled `report.pdf · 3f2a9c`. Only the documents the model quoted are listed (`quoted_groups`), with their quoted pages; the caption counts the passages retrieved, and reads "No source quoted" when there's none ([ADR-0013](../adr/0013-document-library-and-scoped-questions.md)). `find_source_file(source, doc_id)` maps a group to its file: `UPLOADS_DIR / <doc_id> / <name>` when there's a `doc_id` (that exact version or nothing), otherwise an absolute path if it exists, then `UPLOADS_DIR / <name>`.
 
 Clicking a source opens `open_preview`: a dialog shown as a right-hand drawer (`st.dialog(position="right")`, initial width `PREVIEW_WIDTH`, resizable by the user) with:
 
@@ -75,7 +80,7 @@ Clicking a source opens `open_preview`: a dialog shown as a right-hand drawer (`
 
 Changes inside the drawer rerun only the drawer, because a dialog behaves like a fragment. The drawer is modal: the chat behind it is inactive until it's closed.
 
-What gets highlighted (`evidence_snippets`, in `ui/sources.py`): the model's quotes from that file, or, if it quoted nothing from it, the full retrieved passages. Both helpers have no Streamlit code, so they are unit tested (`tests/unit/test_sources.py`).
+What gets highlighted (`evidence_snippets`, in `ui/sources.py`): the model's quotes from that file. (Its fallback, the full retrieved passages of a file that wasn't quoted, is no longer reached from an answer, since such files aren't listed.) Both helpers have no Streamlit code, so they are unit tested (`tests/unit/test_sources.py`).
 
 The dialog is built only on click, so PDFs aren't rendered for every message on every rerun. `locate_evidence` is cached on the path, the file's modification time and the snippets. Since each version of a file has its own folder, a new version never reuses the cache of an old one.
 
@@ -85,7 +90,8 @@ The dialog is built only on click, so PDFs aren't rendered for every message on 
 
 ```
 ingest_pdf(path, name, …) ─── send "rag/ingest_pdf" ──┐
-ask(question, top_k) ───────── send "rag/query_pdf_ai" ┤──▶ event_id ──▶ poll GET /v1/events/{id}/runs (every 0.5 s)
+ask(question, top_k, …) ────── send "rag/query_pdf_ai" ┤
+list_documents() ───────────── send "rag/list_documents" ┤──▶ event_id ──▶ poll POST /v0/gql (every 0.2 s; REST fallback)
                                                        │                    ├─ Completed → return output
                                                        │                    ├─ Failed / Cancelled → RunFailed
                                                        │                    └─ deadline → TimeoutError
@@ -95,7 +101,8 @@ ask(question, top_k) ───────── send "rag/query_pdf_ai" ┤─�
 |---|---|---|
 | `is_dev_server_up()` | 2 s | `True` if `INNGEST_DEV_URL` answers |
 | `ingest_pdf(path, source_name, replace=True)` | 1800 s | the whole run output (`doc_id`, `source_name`, `ingested`, `deleted`) |
-| `ask(question, top_k)` | 120 s | the whole run output (`answer`, `sources`, `num_contexts`, `citations`) |
+| `ask(question, top_k, doc_ids, legacy_sources)` | 120 s | the whole run output (`answer`, `sources`, `num_contexts`, `citations`) |
+| `list_documents()` | 60 s | the `documents` list of the `rag/list_documents` run |
 
 Events go through the Inngest SDK client (`app_id` from `config.py`, dev mode). Why the UI doesn't call the backend directly: [ADR-0006](../adr/0006-ui-talks-to-backend-through-inngest.md).
 

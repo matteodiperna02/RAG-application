@@ -13,7 +13,7 @@ from inngest.experimental import mocked
 
 from rag_application.backend import main
 from rag_application.backend.data_loader import file_sha256, load_and_chunk_pdf
-from rag_application.backend.vector_db import point_id, stale_points_filter
+from rag_application.backend.vector_db import point_id, scope_filter, stale_points_filter
 
 
 @pytest.fixture
@@ -28,6 +28,7 @@ class FakeStorage:
     upserts: list = []
     search_result: dict = {}
     delete_result: int = 0
+    documents: list = []
 
     def upsert(self, ids, vectors, payloads):
         FakeStorage.calls.append(("upsert", ids))
@@ -37,15 +38,18 @@ class FakeStorage:
         FakeStorage.calls.append(("delete", query_filter))
         return FakeStorage.delete_result
 
-    def search(self, query_vector, top_k):
-        FakeStorage.searches.append((query_vector, top_k))
+    def search(self, query_vector, top_k, query_filter=None):
+        FakeStorage.searches.append((query_vector, top_k, query_filter))
         return FakeStorage.search_result
+
+    def list_documents(self):
+        return FakeStorage.documents
 
 
 @pytest.fixture
 def storage(monkeypatch):
     FakeStorage.calls, FakeStorage.upserts, FakeStorage.searches = [], [], []
-    FakeStorage.search_result, FakeStorage.delete_result = {}, 0
+    FakeStorage.search_result, FakeStorage.delete_result, FakeStorage.documents = {}, 0, []
     monkeypatch.setattr(main, "QdrantStorage", FakeStorage)
     return FakeStorage
 
@@ -235,3 +239,27 @@ def test_query_default_top_k(client, storage, fake_openai):
     reply = json.dumps({"answer": "x", "evidence": []})
     mocked.trigger(main.rag_query_pdf_ai, query_event(), client, step_stubs={"llm-answer": llm_reply(reply)})
     assert storage.searches[0][1] == main.DEFAULT_TOP_K
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [{}, {"doc_ids": ["a" * 64]}, {"legacy_sources": ["old.pdf"]}, {"doc_ids": ["a" * 64], "legacy_sources": ["old.pdf"]}],
+    ids=["none", "doc_ids", "legacy", "both"],
+)
+def test_query_search_is_scoped(client, storage, fake_openai, scope):
+    storage.search_result = SEARCH
+    reply = json.dumps({"answer": "x", "evidence": []})
+    res = mocked.trigger(main.rag_query_pdf_ai, query_event(**scope), client, step_stubs={"llm-answer": llm_reply(reply)})
+    assert res.status is mocked.Status.COMPLETED, res.error
+    assert storage.searches[0][2] == scope_filter(scope.get("doc_ids"), scope.get("legacy_sources"))
+
+
+# --- List documents ---------------------------------------------------------------------------
+def test_list_documents(client, storage):
+    storage.documents = [
+        {"doc_id": "a" * 64, "source": "a.pdf", "chunks": 3},
+        {"doc_id": None, "source": "old.pdf", "chunks": 30},
+    ]
+    res = mocked.trigger(main.rag_list_documents, inngest.Event(name="rag/list_documents"), client)
+    assert res.status is mocked.Status.COMPLETED, res.error
+    assert res.output == {"documents": storage.documents}

@@ -1,6 +1,6 @@
 # Demo walkthrough
 
-A guided tour of the application, from an empty session to a verified answer, followed by the same workflows seen from the Inngest dashboard. The document used is `GraphTheory.pdf`, a short paper on graph theory and its applications (5 chunks).
+A guided tour of the application (version 0.3.0, light theme), from an empty session to a verified answer and a question scoped to one document, followed by the same workflows seen from the Inngest dashboard. The documents used are `GraphTheory.pdf`, a short paper on graph theory and its applications (5 chunks), and `Vector-Databases-Primer.pdf`, a three-page note on vector search (3 chunks).
 
 To reproduce it, start the application as described in the [README § 7](../README.md#7-running-the-application).
 
@@ -10,27 +10,31 @@ To reproduce it, start the application as described in the [README § 7](../READ
 
 ### 1.1 Start page
 
-The sidebar holds the document uploader and the retrieval settings; the main area is the chat. The hint reminds the user that documents ingested earlier are already searchable.
+The sidebar has three sections, each of which can be collapsed: **Add documents** (uploader and ingest), **Library** (the stored documents) and **Retrieval** (how many passages to retrieve). The sidebar has a fixed width; it can only be collapsed with the « button. The main area is the chat. The library is empty, so the hint explains where to start.
 
-![Start page of the Streamlit UI](images/demo/01-ui-home.png)
+![Start page of the Streamlit UI, empty library](images/demo/01-ui-home.png)
 
-### 1.2 Ingest a PDF
+The theme follows the system setting; it can be switched between Light and Dark from the ⋮ menu → **Settings**.
 
-After **Upload** → **Ingest**, the file is indexed and listed under *Ingested this session* with the number of chunks stored in Qdrant.
+### 1.2 Ingest PDFs
 
-![GraphTheory.pdf ingested, 5 chunks](images/demo/02-ui-ingested-pdf.png)
+Several PDFs can be uploaded at once. **Ingest** sends one Inngest run per file and shows the progress. The toggle **Replace documents with the same name** (on by default) removes an earlier version of a file with the same name, so editing a PDF and uploading it again does not leave old passages behind.
+
+![Two PDFs being ingested](images/demo/02a-ui-ingesting.png)
+
+When ingestion ends, the files appear in the **Library**, each with the number of chunks stored in Qdrant. Every document is selected, so questions search all of them.
+
+![The library with the two ingested documents](images/demo/02-ui-ingested-pdf.png)
 
 ### 1.3 Ask a question
 
-Question: *"What is a weighted graph, and what are its primary applications?"*, with 3 passages retrieved. The answer is built only from the retrieved passages, and the sources are listed under it.
+Question: *"What is a weighted graph, and what are its primary applications?"*. The answer is built only from the retrieved passages. Under it, the sources list shows **only the documents the model quoted**, with the quoted pages: 5 passages were retrieved, but only `GraphTheory.pdf` is evidence, so the primer is not listed.
 
-![Answer with its sources](images/demo/03-ui-answer.png)
-
-> This screenshot was taken with an earlier version of the sources list. In the current version each source is a button showing the file name and the quoted pages.
+![Answer with its source](images/demo/03-ui-answer.png)
 
 ### 1.4 Check the evidence
 
-Clicking a source opens the PDF preview in a panel on the right. The **Evidence** view shows one quoted sentence at a time, highlighted, with the quote as a caption underneath; the ‹ › buttons and the list move between them. The **Whole document** view shows one page at a time. The toolbar also has the zoom (100–275 %) and the download icon.
+Clicking a source opens the PDF preview in a panel on the right. The **Evidence** view shows one quoted sentence at a time, highlighted, with the quote as a caption underneath; the ‹ › buttons and the list move between them. The toolbar also has the zoom (100–275 %) and the download icon.
 
 The definition, on page 1:
 
@@ -40,11 +44,23 @@ The application to operations research, on page 4. The words are matched even th
 
 ![Quoted application highlighted on page 4](images/demo/05-ui-evidence-page-4.png)
 
-Another quoted passage, from the *Applications* section:
+The **Whole document** view shows one page at a time and starts on the first page with evidence; the list marks the pages that contain highlights.
 
-![Quoted passage on computer science](images/demo/06-ui-evidence-zoom.png)
+![Whole-document view, page 1 with evidence](images/demo/06-ui-whole-document.png)
 
 How the highlighting works: [technologies/streamlit.md § 5](technologies/streamlit.md#5-evidencepy-finding-quotes-in-the-pdf).
+
+### 1.5 Ask about selected documents only
+
+Unchecking a document in the library leaves it out of the next questions; **All** and **None** change the whole selection at once. Here `GraphTheory.pdf` is unchecked and the question is about vector search. The question shows the scope (*Asked about 1 of 2 documents*), and retrieval is limited to the selected document, so all 3 passages come from the primer ([ADR-0013](adr/0013-document-library-and-scoped-questions.md)).
+
+![A question scoped to one of the two documents](images/demo/13-ui-scoped-question.png)
+
+### 1.6 Open a document from the library
+
+Clicking a document name in the library opens it in the same preview panel, without asking a question first: the whole document, page by page, with zoom and download.
+
+![Vector-Databases-Primer.pdf opened from the library](images/demo/14-ui-library-preview.png)
 
 ---
 
@@ -54,7 +70,7 @@ Every action in the UI is an Inngest run. The same functions can be invoked by h
 
 ### 2.1 Registered functions
 
-The app `rag_app` exposes two functions at `http://localhost:8000/api/inngest`, each triggered by its own event.
+The app `rag_app` exposes three functions (the screenshots show the first two; `RAG: List documents` was added later) at `http://localhost:8000/api/inngest`, each triggered by its own event.
 
 ![Functions list: RAG: Ingest PDF and RAG: Query PDF](images/demo/07-inngest-functions.png)
 

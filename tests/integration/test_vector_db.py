@@ -10,7 +10,8 @@ from qdrant_client.http.exceptions import UnexpectedResponse
 from qdrant_client.models import Distance
 
 from rag_application.backend.custom_types import RAGSearchResult
-from rag_application.backend.vector_db import INDEXED_FIELDS, QdrantStorage, point_id, stale_points_filter
+from rag_application.backend import vector_db
+from rag_application.backend.vector_db import INDEXED_FIELDS, QdrantStorage, point_id, scope_filter, stale_points_filter
 from conftest import TEST_COLLECTION_PREFIX
 
 pytestmark = pytest.mark.integration
@@ -199,3 +200,60 @@ def test_replace_also_removes_same_document_under_another_name(storage):
 def test_search_returns_doc_id(storage):
     storage.upsert([point_id(DOC_A, 0)], [E1], [doc_payload(DOC_A, "report.pdf", 0)])
     assert storage.search(E1, top_k=1)["citations"][0]["doc_id"] == DOC_A
+
+
+# --- Library and scoped search (ADR-0013) -------------------------------------------------------
+def test_list_documents_groups_by_doc_id_and_legacy_name(storage):
+    fill_docs(storage)  # report.pdf: DOC_A (3) and DOC_B (2); other.pdf (2); one 0.1.0 report.pdf point
+    assert storage.list_documents() == [
+        {"doc_id": "c" * 64, "source": "other.pdf", "chunks": 2},
+        {"doc_id": None, "source": "report.pdf", "chunks": 1},
+        {"doc_id": DOC_A, "source": "report.pdf", "chunks": 3},
+        {"doc_id": DOC_B, "source": "report.pdf", "chunks": 2},
+    ]
+
+
+def test_list_documents_reads_every_page(storage, monkeypatch):
+    monkeypatch.setattr(vector_db, "SCROLL_PAGE", 4)
+    fill_docs(storage)  # 8 points: 2 full pages
+    assert sum(d["chunks"] for d in storage.list_documents()) == 8
+
+
+def test_list_documents_empty(storage):
+    assert storage.list_documents() == []
+
+
+def test_scope_filter_none_when_empty():
+    assert scope_filter() is None
+    assert scope_filter([], []) is None
+
+
+def sources_found(storage, query_filter, top_k=10):
+    return {(c["source"], c["doc_id"]) for c in storage.search(E1, top_k=top_k, query_filter=query_filter)["citations"]}
+
+
+def test_search_scoped_to_doc_ids(storage):
+    fill_docs(storage)
+    assert sources_found(storage, scope_filter(doc_ids=[DOC_B])) == {("report.pdf", DOC_B)}
+
+
+def test_search_scoped_to_legacy_source_excludes_new_same_name(storage):
+    fill_docs(storage)
+    assert sources_found(storage, scope_filter(legacy_sources=["report.pdf"])) == {("report.pdf", None)}
+
+
+def test_search_scoped_to_both(storage):
+    fill_docs(storage)
+    found = sources_found(storage, scope_filter(doc_ids=["c" * 64], legacy_sources=["report.pdf"]))
+    assert found == {("other.pdf", "c" * 64), ("report.pdf", None)}
+
+
+def test_scoped_search_fills_top_k_from_selected_documents(storage):
+    """Filtering inside Qdrant: top_k comes from the selected document even when others are closer."""
+    storage.upsert(
+        [point_id(DOC_A, i) for i in range(3)] + [point_id(DOC_B, i) for i in range(3)],
+        [E1, E1, E1, E2, E2, E2],
+        [doc_payload(DOC_A, "close.pdf", i) for i in range(3)] + [doc_payload(DOC_B, "far.pdf", i) for i in range(3)],
+    )
+    found = storage.search(E1, top_k=3, query_filter=scope_filter(doc_ids=[DOC_B]))
+    assert [c["doc_id"] for c in found["citations"]] == [DOC_B] * 3

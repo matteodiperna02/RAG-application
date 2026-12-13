@@ -7,10 +7,11 @@ from inngest.experimental import ai
 import os
 from rag_application.config import DEFAULT_TOP_K, EMBED_BATCH_SIZE, INNGEST_APP_ID, LLM_MAX_TOKENS, LLM_MODEL, LLM_TEMPERATURE
 from rag_application.backend.data_loader import embed_texts, file_sha256, load_and_chunk_pdf_cached
-from rag_application.backend.vector_db import QdrantStorage, point_id, stale_points_filter
+from rag_application.backend.vector_db import QdrantStorage, point_id, scope_filter, stale_points_filter
 from rag_application.backend.answer import ANSWER_FORMAT, SYSTEM_PROMPT, attach_quotes, build_user_prompt, parse_answer
 from rag_application.backend.custom_types import (
     RAGDeleteResult,
+    RAGDocumentList,
     RAGIngestPlan,
     RAGIngestResult,
     RAGQueryResult,
@@ -93,15 +94,19 @@ async def rag_ingest_pdf(ctx: inngest.Context):
 )
 
 async def rag_query_pdf_ai(ctx: inngest.Context): 
+    question = ctx.event.data["question"]
+    top_k = int(ctx.event.data.get("top_k", DEFAULT_TOP_K))
+    # Optional: search only these documents (ADR-0013); both missing or empty = every document
+    doc_ids = ctx.event.data.get("doc_ids") or []
+    legacy_sources = ctx.event.data.get("legacy_sources") or []
+
     def _search(question: str, top_k: int = DEFAULT_TOP_K):
         query_vec = embed_texts([question])[0]
         store = QdrantStorage()
-        found = store.search(query_vec, top_k)
+        found = store.search(query_vec, top_k, scope_filter(doc_ids, legacy_sources))
         return RAGSearchResult(contexts=found["contexts"], sources=found["sources"], citations=found["citations"])
-    
-    # LLM prompt construction 
-    question = ctx.event.data["question"]
-    top_k = int(ctx.event.data.get("top_k", DEFAULT_TOP_K))
+
+    # LLM prompt construction
 
     found = await ctx.step.run("embed-and-search", lambda: _search(question, top_k), output_type=RAGSearchResult)
 
@@ -139,6 +144,20 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
     ).model_dump()
 
 
+@inngest_client.create_function(
+    fn_id="RAG: List documents",
+    trigger=inngest.TriggerEvent(event="rag/list_documents"),
+)
+async def rag_list_documents(ctx: inngest.Context):
+    """Every stored document, for the UI's library (ADR-0013)."""
+
+    def _list() -> RAGDocumentList:
+        return RAGDocumentList(documents=QdrantStorage().list_documents())
+
+    found = await ctx.step.run("list-documents", _list, output_type=RAGDocumentList)
+    return found.model_dump()
+
+
 app = FastAPI()
 
-inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf, rag_query_pdf_ai])
+inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf, rag_query_pdf_ai, rag_list_documents])

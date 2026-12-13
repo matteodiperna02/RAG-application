@@ -66,8 +66,18 @@ def group_citations(citations: list[dict], sources: list[str] = ()) -> list[Sour
     return result
 
 
+def quoted_groups(groups: list[SourceGroup]) -> list[SourceGroup]:
+    """The documents the model quoted: the only ones shown as sources of an answer (ADR-0013).
+
+    Documents that were retrieved but not quoted were context, not evidence.
+    """
+    return [g for g in groups if g.quoted]
+
+
 def evidence_snippets(citations: list[dict]) -> tuple[tuple[tuple[int | None, str], ...], bool]:
     """What to highlight for one file: the model's quotes if it quoted this file, else the retrieved passages.
+
+    The UI opens only quoted files from an answer, so the fallback isn't reached there any more.
 
     Returns the (page, text) snippets and whether they are quotes.
     """

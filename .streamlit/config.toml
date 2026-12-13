@@ -3,3 +3,39 @@ gatherUsageStats = false
 
 [server]
 maxUploadSize = 50  # MB per file
+
+# Two themes, light and dark, with the same indigo accent. The user picks Light, Dark or System
+# (the default: follows the operating system) from the ⋮ menu at the top right.
+# Layout details (sidebar width, section cards) are in SIDEBAR_CSS in src/rag_application/ui/app.py,
+# written with semi-transparent colours so they work on both themes.
+[theme]
+primaryColor = "#4F46E5"
+baseRadius = "0.6rem"
+buttonRadius = "0.6rem"
+font = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+showWidgetBorder = true
+showSidebarBorder = true
+
+[theme.light]
+primaryColor = "#4F46E5"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F5F8"
+textColor = "#0F172A"
+borderColor = "#E4E7EC"
+
+[theme.light.sidebar]
+backgroundColor = "#F8F9FB"
+secondaryBackgroundColor = "#FFFFFF"
+borderColor = "#E4E7EC"
+
+[theme.dark]
+primaryColor = "#818CF8"
+backgroundColor = "#0B0F19"
+secondaryBackgroundColor = "#151B2B"
+textColor = "#E5E7EB"
+borderColor = "#262E40"
+
+[theme.dark.sidebar]
+backgroundColor = "#0F1422"
+secondaryBackgroundColor = "#151B2B"
+borderColor = "#262E40"

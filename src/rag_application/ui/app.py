@@ -11,15 +11,37 @@ import streamlit as st
 
 from rag_application.config import DEFAULT_TOP_K
 from rag_application.ui import evidence, rag_client
-from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations
+from rag_application.ui.library import doc_key, doc_label, scope
+from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations, quoted_groups
 from rag_application.ui.uploads import remove_other_versions, same_name_conflicts, save_upload
 
 st.set_page_config(page_title=" RAG Application", page_icon="📄", layout="centered")
 
 ss = st.session_state
-ss.setdefault("messages", [])  # chat history: {"role", "content", "sources", "num_contexts", "citations", "error"}
-ss.setdefault("documents", {})  # doc_id -> {"name", "chunks"}, for files ingested this session
+ss.setdefault("messages", [])  # chat history: {"role", "content", "sources", "num_contexts", "citations", "error", "scope_note"}
 ss.setdefault("uploader_key", 0)  # bumped to clear the uploader after a successful ingest
+# ss.library: every stored document [{"doc_id", "source", "chunks"}], loaded from the backend (ADR-0013)
+# ss.library_error: why the library couldn't be loaded, or None
+# ss["lib_sel_<key>"]: checkbox of each document; checked = the questions search it
+
+
+def load_library() -> None:
+    """Reload the library through Inngest. Documents seen for the first time start selected."""
+    try:
+        ss.library, ss.library_error = rag_client.list_documents(), None
+    except Exception as e:
+        ss.library, ss.library_error = [], str(e)
+    for d in ss.library:
+        ss.setdefault(f"lib_sel_{doc_key(d)}", True)
+
+
+def select_all(value: bool) -> None:
+    for d in ss.library:
+        ss[f"lib_sel_{doc_key(d)}"] = value
+
+
+def selected_keys() -> set[str]:
+    return {doc_key(d) for d in ss.library if ss.get(f"lib_sel_{doc_key(d)}")}
 
 
 def ingest(files, replace: bool) -> None:
@@ -42,8 +64,6 @@ def ingest(files, replace: bool) -> None:
                 continue
             if replace:
                 remove_other_versions(f.name, doc_id)
-                ss.documents = {k: d for k, d in ss.documents.items() if d["name"] != f.name}
-            ss.documents[doc_id] = {"name": f.name, "chunks": out["ingested"]}
             replaced = replace and out["deleted"] > 0
             if out["ingested"] == 0:
                 failed = True
@@ -55,8 +75,11 @@ def ingest(files, replace: bool) -> None:
                 st.write(f"Replaced the previous version of **{f.name}**.")
         if failed:
             status.update(label="Some files were not indexed", state="error")
-            return
-        status.update(label="Done", state="complete", expanded=False)
+        else:
+            status.update(label="Done", state="complete", expanded=False)
+    load_library()  # also after a partial failure: the files that succeeded are stored
+    if failed:
+        return
     st.toast(f"Ingested {len(files)} file(s)", icon="✅")
     ss.uploader_key += 1
     st.rerun()
@@ -103,6 +126,62 @@ PREVIEW_CSS = """
   margin-top: 0.25rem; font-size: 0.875rem; opacity: 0.75;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
+</style>
+"""
+
+
+SIDEBAR_WIDTH = 340  # pixels; the sidebar can be collapsed but not resized
+LIBRARY_ROWS = 7  # more documents than this scroll inside the library
+LIBRARY_HEIGHT = 320  # pixels of the scrolling library
+LIBRARY_SEARCH_FROM = 5  # show the search box when the library has more documents than this
+
+SIDEBAR_CSS = f"""
+<style>
+/* Fixed width: hide the drag handle (and the wrapper that catches the drag); collapsing still works */
+[data-testid="stSidebar"] div:has(> [data-testid="stSidebarResizeHandle"]),
+[data-testid="stSidebarResizeHandle"] {{ display: none !important; }}
+[data-testid="stSidebar"][data-collapsed="false"] {{
+  width: {SIDEBAR_WIDTH}px !important; min-width: {SIDEBAR_WIDTH}px !important; max-width: {SIDEBAR_WIDTH}px !important;
+}}
+[data-testid="stSidebarUserContent"] {{ padding-top: 0.25rem; }}
+
+/* No fixed text or background colours below: text inherits the theme's colour, and surfaces use
+   semi-transparent tints, so everything works with the light and the dark theme */
+
+/* Brand */
+.sb-brand {{ display: flex; align-items: center; gap: 0.7rem; padding: 0.1rem 0.15rem 0.6rem; }}
+.sb-mark {{
+  width: 2.1rem; height: 2.1rem; border-radius: 0.65rem; display: grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, #6366F1, #4338CA); color: #fff; font-weight: 700; font-size: 1rem;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+}}
+.sb-name {{ font-weight: 650; font-size: 0.98rem; letter-spacing: -0.01em; line-height: 1.2; }}
+.sb-sub {{ font-size: 0.78rem; opacity: 0.6; line-height: 1.2; }}
+
+/* Sections as cards (the card colour is the theme's sidebar secondaryBackgroundColor) */
+[data-testid="stSidebar"] [data-testid="stExpander"] details {{
+  border-radius: 0.85rem; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+}}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary {{ padding-top: 0.55rem; padding-bottom: 0.55rem; }}
+[data-testid="stSidebar"] [data-testid="stExpander"] summary p {{ font-weight: 600; font-size: 0.86rem; letter-spacing: 0.01em; }}
+[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {{
+  border: 1.5px dashed rgba(99, 102, 241, 0.45); background: rgba(99, 102, 241, 0.06); border-radius: 0.7rem;
+}}
+
+/* Library rows */
+[class*="st-key-lib_row_"] {{ flex-wrap: nowrap; padding: 0.1rem 0.35rem; border-radius: 0.55rem; transition: background 120ms ease; }}
+[class*="st-key-lib_row_"]:hover {{ background: rgba(99, 102, 241, 0.08); }}
+/* The name button takes the free width and truncates long names with an ellipsis */
+[class*="st-key-lib_open_"] {{ flex: 1 1 0 !important; min-width: 0 !important; }}
+[class*="st-key-lib_open_"] * {{ min-width: 0; max-width: 100%; justify-content: flex-start; text-align: left; }}
+[class*="st-key-lib_open_"] button {{ width: 100%; justify-content: flex-start; font-size: 0.86rem; }}
+[class*="st-key-lib_open_"] button div, [class*="st-key-lib_open_"] button span {{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+.st-key-lib_toolbar button p {{ font-size: 0.8rem; }}
+
+/* Footer */
+.sb-status {{ display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.76rem; opacity: 0.65; }}
+.sb-dot {{ width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }}
+.st-key-sb_footer {{ padding: 0.5rem 0.2rem 0; border-top: 1px solid rgba(128, 128, 128, 0.22); margin-top: 0.25rem; }}
 </style>
 """
 
@@ -245,21 +324,20 @@ def open_preview(path: Path, citations: list[dict]) -> None:
 def render_sources(m: dict, msg_index: int) -> None:
     if not m.get("sources"):
         return
-    # One line per document, not per name: two files with the same name are listed apart (ADR-0012)
-    groups = group_citations(m.get("citations") or [], m["sources"])
+    # One line per document, not per name: two files with the same name are listed apart (ADR-0012).
+    # Only the documents the model quoted: the others were context, not evidence (ADR-0013).
+    groups = quoted_groups(group_citations(m.get("citations") or [], m["sources"]))
 
-    label = f"Sources · {len(groups)} file(s)"
-    if m.get("num_contexts"):
-        label += f", {m['num_contexts']} passages"
-    st.caption(label)
+    retrieved = f"{m['num_contexts']} passages retrieved" if m.get("num_contexts") else ""
+    if not groups:
+        st.caption(" · ".join(filter(None, ["No source quoted", retrieved])))
+        return
+    st.caption(" · ".join(filter(None, [f"Sources · {len(groups)} file(s)", retrieved])))
     for i, g in enumerate(groups):
         cits = g.citations
-        path = find_source_file(cits[0]["source"] if cits else g.name, g.doc_id)
-        quoted = [c for c in cits if c.get("quotes")]
-        pages = sorted({c["page"] for c in (quoted or cits) if c.get("page")})
+        path = find_source_file(cits[0]["source"], g.doc_id)
+        pages = sorted({c["page"] for c in cits if c.get("quotes") and c.get("page")})
         text = f"📄 {g.label}" + (f" · p. {', '.join(map(str, pages))}" if pages else "")
-        if cits and not quoted:
-            text += " (retrieved, not quoted)"
         if path is None:
             st.caption(f"{text} (file not found, no preview)")
         elif st.button(text, key=f"src_{msg_index}_{i}", help="Show the evidence in this PDF", type="tertiary"):
@@ -272,6 +350,8 @@ def render_message(m: dict, msg_index: int) -> None:
             st.error(m["content"])
             return
         st.markdown(m["content"])
+        if m.get("scope_note"):
+            st.caption(m["scope_note"])
         if m["role"] == "assistant":
             render_sources(m, msg_index)
 
@@ -290,65 +370,134 @@ if not rag_client.is_dev_server_up():
     )
     st.stop()
 
-# --- Sidebar: documents and settings ----------------------------------------
+if "library" not in ss:
+    load_library()
+
+# --- Sidebar: three collapsible sections ------------------------------------
+st.html(SIDEBAR_CSS)  # fixed-width sidebar (collapsible, not resizable), card-style sections
 with st.sidebar:
-    st.header("Documents")
-    files = st.file_uploader(
-        "Add PDFs",
-        type=["pdf"],
-        accept_multiple_files=True,
-        key=f"uploader_{ss.uploader_key}",
-        help="Files are saved to uploads/<content hash>/ and indexed in Qdrant.",
+    st.html(
+        '<div class="sb-brand"><div class="sb-mark">R</div>'
+        '<div><div class="sb-name">RAG Application</div><div class="sb-sub">Ask questions about your PDFs</div></div></div>'
     )
-    replace = st.checkbox(
-        "Replace documents with the same name",
-        value=True,
-        help="On: a stored document with the same file name is removed, so only this version is searched. "
-        "Off: a file with the same name as a stored document is added next to it instead of replacing it.",
-    )
-    if st.button("Ingest", type="primary", disabled=not files, width="stretch"):
-        ingest(files, replace)
 
-    if ss.documents:
-        st.caption("Ingested this session")
-        names = [d["name"] for d in ss.documents.values()]
-        for doc_id, d in ss.documents.items():
-            short = f" · {doc_id[:6]}" if names.count(d["name"]) > 1 else ""
-            st.markdown(f"✅ **{d['name']}**{short} · {d['chunks']} chunks")
+    # 1. Add documents
+    with st.expander("Add documents", expanded=True, key="sec_upload", icon=":material/upload_file:"):
+        files = st.file_uploader(
+            "PDF files",
+            type=["pdf"],
+            accept_multiple_files=True,
+            key=f"uploader_{ss.uploader_key}",
+            label_visibility="collapsed",
+            help="Files are saved to uploads/<content hash>/ and indexed in Qdrant.",
+        )
+        replace = st.toggle(
+            "Replace documents with the same name",
+            value=True,
+            key="replace_same_name",
+            help="On: a stored document with the same file name is removed, so only this version is searched. "
+            "Off: a file with the same name as a stored document is added next to it instead of replacing it.",
+        )
+        if st.button("Ingest", type="primary", icon=":material/bolt:", disabled=not files, width="stretch"):
+            ingest(files, replace)
 
-    st.divider()
-    st.header("Settings")
-    top_k = st.slider(
-        "Passages to retrieve",
-        min_value=1,
-        max_value=20,
-        value=DEFAULT_TOP_K,
-        help="More passages give the model more context, but answers get slower and cost more.",
-    )
-    if ss.messages and st.button("Clear chat", width="stretch"):
-        ss.messages = []
-        st.rerun()
+    # 2. Library: every stored document; checked ones are searched, a click on the name opens it (ADR-0013)
+    with st.expander("Library", expanded=True, key="sec_library", icon=":material/folder_open:"):
+        n_docs, n_selected = len(ss.library), len(selected_keys())
+        with st.container(horizontal=True, vertical_alignment="center", gap="small", key="lib_toolbar"):
+            st.caption(f"{n_selected} of {n_docs} selected" if n_docs else "No documents yet: ingest a PDF above.")
+            st.space("stretch")
+            if n_docs:
+                st.button("All", key="lib_all", type="tertiary", on_click=select_all, args=(True,), help="Ask about every document")
+                st.button("None", key="lib_none", type="tertiary", on_click=select_all, args=(False,), help="Clear the selection")
+            st.button(
+                "", icon=":material/refresh:", key="lib_refresh", type="tertiary", on_click=load_library,
+                help="Reload the list of stored documents",
+            )
+        if ss.library_error:
+            st.error(f"Couldn't load the library: {ss.library_error}. Questions search every document.", icon=":material/error:")
+        elif ss.library:
+            query = ""
+            if n_docs > LIBRARY_SEARCH_FROM:
+                query = st.text_input(
+                    "Search documents", key="lib_query", placeholder="Search documents",
+                    icon=":material/search:", label_visibility="collapsed",
+                )
+            shown = [d for d in ss.library if query.lower() in d["source"].lower()]
+            with st.container(height=LIBRARY_HEIGHT if len(shown) > LIBRARY_ROWS else "content", border=False, key="lib_list"):
+                if not shown:
+                    st.caption("No document matches.")
+                for i, d in enumerate(shown):
+                    key, label = doc_key(d), doc_label(d, ss.library)
+                    path = find_source_file(d["source"], d["doc_id"])
+                    with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"lib_row_{i}"):
+                        # persist_state: a checkbox hidden by the search keeps its value
+                        st.checkbox(
+                            label, key=f"lib_sel_{key}", label_visibility="collapsed",
+                            help="Include this document in questions", persist_state="session",
+                        )
+                        st.button(
+                            label,
+                            key=f"lib_open_{key}",
+                            type="tertiary",
+                            icon=":material/description:",
+                            disabled=path is None,
+                            help="Open this document" if path else "File not found in uploads/: no preview",
+                            on_click=lambda p=path: ss.update(preview_path=p),
+                        )
+                        st.badge(str(d["chunks"]), color="gray", help=f"{d['chunks']} chunks stored")
+
+    # 3. Retrieval
+    with st.expander("Retrieval", expanded=False, key="sec_retrieval", icon=":material/tune:"):
+        top_k = st.slider(
+            "Passages to retrieve",
+            min_value=1,
+            max_value=20,
+            value=DEFAULT_TOP_K,
+            key="top_k",
+            help="More passages give the model more context, but answers get slower and cost more.",
+        )
+
+    # Footer
+    with st.container(horizontal=True, vertical_alignment="center", key="sb_footer"):
+        st.html('<span class="sb-status"><span class="sb-dot"></span>Backend connected</span>')
+        st.space("stretch")
+        if ss.messages and st.button("Clear chat", icon=":material/delete_sweep:", type="tertiary", key="clear_chat"):
+            ss.messages = []
+            st.rerun()
 
 # --- Main: chat --------------------------------------------------------------
 st.html(PREVIEW_CSS)  # blurred backdrop behind the preview drawer, image viewer styles
 st.title("RAG-APPLICATION")
 st.caption("Answers use only your ingested documents and list their sources.")
 
+if preview_path := ss.pop("preview_path", None):  # a document clicked in the library
+    open_preview(preview_path, [])
+
 if not ss.messages:
-    st.info("Add a PDF in the sidebar, then ask a question below. Documents ingested earlier are already searchable.")
+    st.info(
+        "Add a PDF in the sidebar, then ask a question below. Every document in the library is searchable; "
+        "uncheck the ones you want to leave out."
+    )
 
 for i, m in enumerate(ss.messages):
     render_message(m, i)
 
-if question := st.chat_input("Ask a question about your documents"):
+selected = selected_keys()
+fields = scope(ss.library, selected)
+nothing_selected = bool(ss.library) and not selected
+placeholder = "Select at least one document in the sidebar" if nothing_selected else "Ask a question about your documents"
+if question := st.chat_input(placeholder, disabled=nothing_selected):
     user_msg = {"role": "user", "content": question}
+    if fields:
+        user_msg["scope_note"] = f"Asked about {len(selected)} of {len(ss.library)} documents"
     ss.messages.append(user_msg)
     render_message(user_msg, len(ss.messages) - 1)
 
     with st.chat_message("assistant"):
         try:
             with st.spinner("Searching your documents and writing an answer…"):
-                out = rag_client.ask(question, top_k)
+                out = rag_client.ask(question, top_k, **fields)
             reply = {
                 "role": "assistant",
                 "content": out.get("answer") or "(No answer)",
