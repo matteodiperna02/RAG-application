@@ -14,7 +14,7 @@ from rag_application.ui import evidence, rag_client
 from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations
 from rag_application.ui.uploads import remove_other_versions, same_name_conflicts, save_upload
 
-st.set_page_config(page_title="Ask your PDFs", page_icon="📄", layout="centered")
+st.set_page_config(page_title=" RAG Application", page_icon="📄", layout="centered")
 
 ss = st.session_state
 ss.setdefault("messages", [])  # chat history: {"role", "content", "sources", "num_contexts", "citations", "error"}
@@ -331,7 +331,7 @@ with st.sidebar:
 
 # --- Main: chat --------------------------------------------------------------
 st.html(PREVIEW_CSS)  # blurred backdrop behind the preview drawer, image viewer styles
-st.title("📄 Ask your PDFs")
+st.title("RAG-APPLICATION")
 st.caption("Answers use only your ingested documents and list their sources.")
 
 if not ss.messages:

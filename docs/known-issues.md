@@ -1,6 +1,6 @@
 # Known issues and roadmap
 
-Status as of version 0.1.0 (2026-12-08).
+Status as of version 0.2.0 (2026-12-13).
 
 ---
 
@@ -22,7 +22,7 @@ Status as of version 0.1.0 (2026-12-08).
 
 ## 2. Roadmap
 
-### 2.1 Version 0.2.0: stable base
+### 2.1 Version 0.2.0: stable base (released 2026-12-13)
 
 Goal: a reliable starting point for building more complete RAG projects on top of this repository. All three items are required for the release, and all three are done.
 
@@ -50,10 +50,10 @@ Ideas that aren't planned for a version yet are in [future-features.md](future-f
 
 | Version | Issue | Resolution |
 |---|---|---|
-| Unreleased | **KI-1:** re-ingesting a file with fewer chunks left the old extra chunks in Qdrant. | Step `delete-old` removes a document's earlier points before storing the new ones ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
-| Unreleased | **KI-4:** two different files with the same name overwrote each other, in `uploads/` and in Qdrant. | Identity = SHA-256 of the bytes (`doc_id`); point IDs from `doc_id`; uploads in `uploads/<doc_id>/`; a *Replace documents with the same name* option ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
-| Unreleased | **KI-10:** no automated tests; regressions were caught only by the manual test plan. | pytest suite: unit tests without network, integration tests on a temporary Qdrant collection, a smoke test of `/api/inngest`, Inngest functions through the mocked runner ([ADR-0011](adr/0011-testing-strategy.md)). |
-| Unreleased | **KI-2:** all chunks of a PDF were embedded in one OpenAI request and upserted in one Qdrant request, so large PDFs could fail at `embed-and-upsert`. | Batches of `EMBED_BATCH_SIZE` (100) chunks, one Inngest step `embed-and-upsert-N` per batch; `load-and-chunk` returns counts only ([ADR-0010](adr/0010-batched-ingestion-steps.md)). |
+| 0.2.0 | **KI-1:** re-ingesting a file with fewer chunks left the old extra chunks in Qdrant. | Step `delete-old` removes a document's earlier points before storing the new ones ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
+| 0.2.0 | **KI-4:** two different files with the same name overwrote each other, in `uploads/` and in Qdrant. | Identity = SHA-256 of the bytes (`doc_id`); point IDs from `doc_id`; uploads in `uploads/<doc_id>/`; a *Replace documents with the same name* option ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
+| 0.2.0 | **KI-10:** no automated tests; regressions were caught only by the manual test plan. | pytest suite: unit tests without network, integration tests on a temporary Qdrant collection, a smoke test of `/api/inngest`, Inngest functions through the mocked runner ([ADR-0011](adr/0011-testing-strategy.md)). |
+| 0.2.0 | **KI-2:** all chunks of a PDF were embedded in one OpenAI request and upserted in one Qdrant request, so large PDFs could fail at `embed-and-upsert`. | Batches of `EMBED_BATCH_SIZE` (100) chunks, one Inngest step `embed-and-upsert-N` per batch; `load-and-chunk` returns counts only ([ADR-0010](adr/0010-batched-ingestion-steps.md)). |
 | 0.1.0 | `rag-application` console script crashed (`'module' object is not callable`). | Removed: the app is started with uvicorn and Streamlit. |
 | 0.1.0 | `qdrant_client.search` removed in qdrant-client 1.20. | `query_points(...).points`. |
 | 0.1.0 | Docs claimed chunks of 1000 *characters*. | Corrected: `SentenceSplitter` counts tokens. |

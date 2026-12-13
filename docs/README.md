@@ -1,6 +1,6 @@
 # Documentation
 
-Documentation for **RAG-application** `0.1.0`, a local PDF question-answering system built on Retrieval-Augmented Generation. For installation and first run, start from the [project README](../README.md).
+Documentation for **RAG-application** `0.2.0`, a local PDF question-answering system built on Retrieval-Augmented Generation. For installation and first run, start from the [project README](../README.md).
 
 ## Map
 
