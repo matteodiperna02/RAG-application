@@ -6,8 +6,9 @@
 #   3. Streamlit UI (port 8501), then opens it in the browser
 #
 # Usage (from the project root):   ./start.sh
-# Ctrl+C stops the backend, Inngest and the UI. Qdrant is stopped too, but only
-# if this script started it. Logs of each process are written to logs/.
+# Ctrl+C (or ./stop.sh from another terminal) stops the backend, Inngest and the
+# UI. Qdrant is stopped too, but only if this script started it. Logs of each
+# process are written to logs/.
 
 set -uo pipefail
 
@@ -20,6 +21,7 @@ BACKEND_URL="http://127.0.0.1:8000/api/inngest"
 INNGEST_URL="http://127.0.0.1:8288"
 UI_URL="http://localhost:8501"
 LOG_DIR="$ROOT/logs"
+PID_FILE="$LOG_DIR/start.pid"   # read by stop.sh
 
 PIDS=()
 NAMES=()
@@ -81,6 +83,9 @@ cleanup() {
     fi
   done
   wait 2>/dev/null
+  # Only our own PID file: a second ./start.sh that fails its checks must not
+  # remove the file of the instance that is running.
+  [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ] && rm -f "$PID_FILE"
   if [ "$QDRANT_STARTED_BY_US" -eq 1 ]; then
     docker stop "$QDRANT_CONTAINER" >/dev/null 2>&1 && ok "Qdrant stopped"
   else
@@ -114,6 +119,7 @@ done
 ok "Ports 8000, 8288, 8501 free"
 
 mkdir -p "$LOG_DIR" qdrant_storage
+echo $$ > "$PID_FILE"
 
 # --- 0. Qdrant ---------------------------------------------------------------
 step "Starting Qdrant (port 6333)"

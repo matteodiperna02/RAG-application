@@ -215,6 +215,18 @@ Run it from the project root. The script starts the four parts below in order, w
 - **Logs:** each process writes to `logs/backend.log`, `logs/inngest.log` and `logs/ui.log` (git-ignored). If a process fails, the script shows the last lines of its log.
 - **Stopping:** `Ctrl+C` stops the backend, Inngest and the UI. Qdrant is stopped only if the script started it. If any process exits on its own, the script stops the others.
 
+### Stopping: one command
+
+```bash
+./stop.sh             # stop the backend, Inngest, the UI and the Qdrant container
+```
+
+Use it from another terminal, or when the `./start.sh` terminal is no longer available.
+
+- If `./start.sh` is running, `stop.sh` asks it to stop, as `Ctrl+C` would. The PID of the running `start.sh` is in `logs/start.pid`.
+- Then it stops anything of this project still listening on ports 8000, 8288 or 8501, for example parts you started by hand with the steps below. A process of another program on one of those ports is left alone, with a warning.
+- Finally it stops the `qdrantRagDb` container. The data stays in `qdrant_storage/`, and Docker Desktop is left open.
+
 If you'd rather run each part yourself, for example to watch its output live, follow the steps below.
 
 ### Manual start
@@ -323,7 +335,8 @@ The automated tests don't cover the Streamlit UI: for that, a step-by-step manua
 
 | Task | Command |
 |---|---|
-| Stop the UI, backend, Inngest | `Ctrl+C` in the `./start.sh` terminal, or in Terminals 1–3 if you started them by hand |
+| Stop everything | `./stop.sh`: UI, backend, Inngest and the Qdrant container |
+| Stop the UI, backend, Inngest | `Ctrl+C` in the `./start.sh` terminal (in Terminals 1–3 if you started them by hand) |
 | Stop Qdrant | `docker stop qdrantRagDb` |
 | Delete every ingested document | Qdrant dashboard → **Collections** → delete `docs` (recreated empty on the next run), or `docker stop qdrantRagDb && rm -rf qdrant_storage/*` |
 | Delete uploaded PDFs | `rm -rf uploads/` |
@@ -373,7 +386,7 @@ Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as 
 | **Light and dark theme** | Light, Dark or System, chosen from the **⋮** menu → Settings. |
 | **Fast page loads** | Run results are read through the Inngest dev server's GraphQL API: the page and the library load in ~0.4 s instead of ~15 s, and every answer arrives ~15 s sooner ([ADR-0014](docs/adr/0014-poll-runs-through-graphql.md)). |
 | **New Inngest function** | `RAG: List documents` (event `rag/list_documents`), which the library uses; the query event accepts `doc_ids` and `legacy_sources` to limit the search. |
-| **One-command start** | `./start.sh` checks the prerequisites, starts Qdrant, backend, Inngest and UI in order, and stops them all with `Ctrl+C` ([§ 7](#7-running-the-application)). |
+| **One-command start** | `./start.sh` checks the prerequisites, starts Qdrant, backend, Inngest and UI in order, and stops them all with `Ctrl+C` or `./stop.sh` ([§ 7](#7-running-the-application)). |
 
 ### 12.2 Version `0.2.0` (2026-12-13): a stable base
 
