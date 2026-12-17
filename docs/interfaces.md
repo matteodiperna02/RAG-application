@@ -9,7 +9,7 @@ Contracts between the parts of the system: the Inngest events that start each wo
 | Property | Value |
 |---|---|
 | App ID | `rag_app` (`config.INNGEST_APP_ID`) |
-| Serve endpoint | `http://127.0.0.1:8000/api/inngest` |
+| Serve endpoint | `http://127.0.0.1:8010/api/inngest` |
 | Mode | dev (`is_production=False`): no event key or signing key |
 | Serializer | `inngest.PydanticSerializer()`: steps may return Pydantic models |
 
@@ -158,8 +158,8 @@ One entry per `doc_id`; documents ingested by 0.1.0 have `doc_id: null` and are 
 
 | Property | Value |
 |---|---|
-| Name | `docs` (`config.QDRANT_COLLECTION`) |
-| Vector size / distance | 3072 / Cosine |
+| Name | `docs` (`config.QDRANT_COLLECTION`). After a re-index it's an alias of the physical collection `docs_vN`; every operation works through the alias. |
+| Vectors | `dense`: 3072 floats, cosine. `bm25`: sparse, `modifier=idf`, computed from `text` by `backend/sparse.py` (see [ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)). Collections created before 0.4.0 have one unnamed 3072-float vector and are searched dense only until re-indexed. |
 | Point ID | `point_id(doc_id, i)` in `backend/vector_db.py`: `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{i}"))`, with `i` the chunk index in the document. Points ingested by 0.1.0 used the file name instead of `doc_id`. |
 | Payload indexes | `doc_id` and `source`, type keyword, created by `QdrantStorage()` when missing |
 

@@ -70,7 +70,7 @@ Every action in the UI is an Inngest run. The same functions can be invoked by h
 
 ### 2.1 Registered functions
 
-The app `rag_app` exposes three functions (the screenshots show the first two; `RAG: List documents` was added later) at `http://localhost:8000/api/inngest`, each triggered by its own event.
+The app `rag_app` exposes three functions (the screenshots show the first two; `RAG: List documents` was added later) at `http://localhost:8010/api/inngest`, each triggered by its own event.
 
 ![Functions list: RAG: Ingest PDF and RAG: Query PDF](images/demo/07-inngest-functions.png)
 

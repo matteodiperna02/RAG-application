@@ -74,7 +74,7 @@ OpenAI is the only remote dependency. Everything else runs locally.
 
 ```
 ┌──────────────────────┐ (1) send event  ┌──────────────────────┐ (2) POST /api/inngest ┌──────────────────────────────┐
-│ Streamlit UI  :8501  │ ──────────────▶ │ Inngest dev server   │ ────────────────────▶ │ FastAPI app (uvicorn) :8000  │
+│ Streamlit UI  :8501  │ ──────────────▶ │ Inngest dev server   │ ────────────────────▶ │ FastAPI app (uvicorn) :8010  │
 │ rag_application.ui   │                 │ :8288                │ ◀──────────────────── │ rag_application.backend      │
 │                      │ ◀────────────── │ queue, scheduler,    │   (3) step results    │  ├─ RAG: Ingest PDF          │
 │                      │ (4) GET runs    │ state, dashboard     │                       │  └─ RAG: Query PDF           │
@@ -90,8 +90,8 @@ OpenAI is the only remote dependency. Everything else runs locally.
 |---|---|---|---|
 | Streamlit UI | Streamlit 1.68 | 8501 | Upload, chat, source preview with highlighted evidence. Sends events and polls run results. |
 | Inngest dev server | `inngest-cli` (Node) | 8288 | Receives events, invokes functions, stores step state, retries, runs the LLM call for `step.ai.infer`, dashboard. |
-| FastAPI app | FastAPI + uvicorn | 8000 | Hosts the three Inngest functions at `/api/inngest`. No other endpoints. |
-| Qdrant | Docker `qdrant/qdrant` | 6333 | Vector storage and cosine similarity search. |
+| FastAPI app | FastAPI + uvicorn | 8010 | Hosts the three Inngest functions at `/api/inngest`. No other endpoints. |
+| Qdrant | Docker `qdrant/qdrant` | 6333 | Vector storage; hybrid search (cosine similarity on embeddings + BM25 on words, fused with RRF). |
 
 **Communication rule:** the UI never calls the FastAPI app. All work goes through Inngest events, and results are read from the dev server's GraphQL API, with the REST API (`GET /v1/events/{event_id}/runs`) as fallback. See [ADR-0006](adr/0006-ui-talks-to-backend-through-inngest.md) and [ADR-0014](adr/0014-poll-runs-through-graphql.md).
 
@@ -132,7 +132,9 @@ evaluation/                 offline quality measurement, not part of the running
 | `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
 | `backend/answer.py` | `ANSWER_FORMAT` JSON schema, `SYSTEM_PROMPT`, `build_user_prompt(question, citations)`, `parse_answer(content) → (answer, evidence)`, `attach_quotes(citations, evidence)`. Pure functions. | `custom_types` |
 | `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, doc_id)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
-| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (3072 dims, cosine) and the keyword payload indexes on `doc_id` and `source`, `upsert(ids, vectors, payloads)`, `count(filter)`, `delete(filter) → n`, `list_documents() → [{doc_id, source, chunks}]`, `search(vector, top_k, filter) → {contexts, sources, citations}`. `scope_filter(doc_ids, legacy_sources)`: the filter that limits a search to some documents. `point_id(doc_id, i)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points to remove before storing a document. | `qdrant-client` |
+| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (dense vector `dense`, 3072 dims, cosine; sparse vector `bm25` with IDF) and the keyword payload indexes on `doc_id` and `source`, `upsert(ids, vectors, payloads)` (adds the BM25 vector from the text), `count(filter)`, `delete(filter) → n`, `list_documents() → [{doc_id, source, chunks}]`, `search(vector, top_k, filter, query_text, mode) → {contexts, sources, citations}` (hybrid by default; dense only on collections from before 0.4.0). `scope_filter(doc_ids, legacy_sources)`: the filter that limits a search to some documents. `point_id(doc_id, i)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points to remove before storing a document. | `qdrant-client` |
+| `backend/sparse.py` | `tokenize(text)`, `encode_document(text)`, `encode_query(text)`: BM25 sparse vectors computed locally. Pure functions. | `snowballstemmer` |
+| `backend/reindex.py` | CLI and `reindex(client, name)`: copies a collection into `<name>_vN` with the current schema, reusing stored dense vectors, then points the alias `<name>` at it. | `qdrant-client` |
 | `backend/custom_types.py` | `RAGDocument`, `RAGDocumentList`, `RAGIngestPlan`, `RAGDeleteResult`, `RAGUpsertResult`, `RAGIngestResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
 | `ui/app.py` | Backend health check, sidebar (upload, ingest, library with selection and preview, top-k, clear chat), chat history in `st.session_state`, sources list and evidence preview drawer. | `rag_client`, `evidence`, `sources`, `streamlit` |
 | `ui/sources.py` | `find_source_file(source, doc_id)`: the PDF on disk for a stored source. `group_citations(citations, sources)`: one group per document, labelled with a short `doc_id` when two share a name. `evidence_snippets(citations)`: the quotes to highlight, or the passages if the file wasn't quoted. No Streamlit code. | `config` |
@@ -183,7 +185,7 @@ User   UI          rag_client    Inngest          backend: RAG: Query PDF       
  │ question │           │            │                    │                                     │               │
  │─────────▶│── ask ───▶│─ send ────▶│── invoke ─────────▶│ step embed-and-search               │               │
  │          │           │            │                    │── embed(question) ─────────────────▶│               │
- │          │           │            │                    │── query_points(vector, top_k) ─────────────────────▶│
+ │          │           │            │                    │── query_points(dense + BM25, RRF) ─────────────────▶│
  │          │           │            │◀── RAGSearchResult─│                                     │               │
  │          │           │            │◀── step.ai.infer ──│ build numbered prompt               │               │
  │          │           │            │── chat completion (gpt-4o-mini, JSON schema) ───────────▶│               │
@@ -193,7 +195,7 @@ User   UI          rag_client    Inngest          backend: RAG: Query PDF       
  │ click a source → evidence.find_evidence(PDF, quotes) → highlighted crops (no backend call)   │               │
 ```
 
-1. **`embed-and-search`:** the question is embedded with the same model used at ingest, and Qdrant returns the `top_k` nearest chunks as `RAGSearchResult`. If the event has `doc_ids` or `legacy_sources` (the documents checked in the library), the search runs only on those documents' points [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
+1. **`embed-and-search`:** the question is embedded with the same model used at ingest and turned into a BM25 vector; Qdrant takes the 50 best chunks by each, fuses the two rankings with Reciprocal Rank Fusion and returns the `top_k` best as `RAGSearchResult` ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md); `RAG_SEARCH_MODE` selects `dense` or `sparse` instead). If the event has `doc_ids` or `legacy_sources` (the documents checked in the library), the search runs only on those documents' points [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
 2. **Prompt:** the passages are numbered `[1] (source, page N)`; the model must answer only from them and return, for each sentence it relied on, the passage number and a verbatim quote.
 3. **`llm-answer`:** `ctx.step.ai.infer` with the OpenAI adapter, `gpt-4o-mini`, `max_tokens=1024`, `temperature=0.2`, `response_format=ANSWER_FORMAT` (strict JSON schema) ([ADR-0007](adr/0007-structured-answer-with-evidence.md)). The Inngest server sends the request, so it appears in the trace with its prompt, response and token usage.
 4. **Post-processing:** the JSON is parsed (if parsing fails, the raw text becomes the answer and evidence is empty), and each quote is attached to its passage's `RAGCitation.quotes`. Invalid passage numbers are ignored.
@@ -211,9 +213,8 @@ The UI sends it on first load, after each ingestion and on **↻**. One step, `l
 
 | Property | Value |
 |---|---|
-| Collection | `docs` (configurable) |
-| Vector | 3072 floats, `text-embedding-3-large` |
-| Distance | Cosine |
+| Collection | `docs` (configurable): an alias of `docs_v2`, `docs_v3`, … once re-indexed ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)); a plain collection on a new install |
+| Vectors | `dense`: 3072 floats, `text-embedding-3-large`, cosine. `bm25`: sparse, BM25 term weights (`backend/sparse.py`), IDF applied by Qdrant |
 | Point ID | `uuid5(NAMESPACE_URL, "<doc_id>:<chunk index>")`, `doc_id` = SHA-256 of the PDF |
 | Payload | `{"doc_id": str, "source": str, "chunk_index": int, "page": int, "text": str}` |
 | Payload indexes | `doc_id`, `source` (keyword) |
@@ -276,3 +277,4 @@ Recorded in [adr/](adr/README.md):
 | [0013](adr/0013-document-library-and-scoped-questions.md) | Document library through Inngest, questions scoped by a Qdrant filter |
 | [0014](adr/0014-poll-runs-through-graphql.md) | Poll run results through the dev server's GraphQL API |
 | [0015](adr/0015-offline-evaluation-suite.md) | Offline evaluation on a golden set, with page-level relevance and an LLM judge |
+| [0016](adr/0016-hybrid-search-bm25-rrf.md) | Hybrid search: dense + BM25 in one collection, fused with RRF, behind an alias |

@@ -36,6 +36,20 @@ QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "docs")  # env
 
 # --- Retrieval ------------------------------------------------------------------
 DEFAULT_TOP_K = 5
+# hybrid: dense (OpenAI) + sparse (BM25) results fused with RRF; dense or sparse: one of them only (ADR-0016).
+# Collections created before hybrid search have no sparse vectors: they are searched dense until re-indexed.
+SEARCH_MODE = os.getenv("RAG_SEARCH_MODE", "hybrid")  # env
+SEARCH_MODES = ("hybrid", "dense", "sparse")
+if SEARCH_MODE not in SEARCH_MODES:
+    raise ValueError(f"RAG_SEARCH_MODE must be one of {SEARCH_MODES}, not {SEARCH_MODE!r}")
+HYBRID_PREFETCH = 50  # candidates taken from each of dense and sparse search before fusion
+DENSE_VECTOR = "dense"  # names of the vectors in the Qdrant collection
+SPARSE_VECTOR = "bm25"
+# BM25 (backend/sparse.py). Changing any of these needs a re-index: python -m rag_application.backend.reindex
+BM25_K1 = 1.2  # term-frequency saturation
+BM25_B = 0.75  # document-length normalization
+BM25_AVG_LEN = 256  # assumed average chunk length, in tokens after stop-word removal
+BM25_LANGUAGE = "english"  # stemmer and stop words
 
 # --- Evaluation (docs/development.md § 7) -------------------------------------------
 EVAL_COLLECTION = os.getenv("RAG_EVAL_COLLECTION", "eval_corpus")  # env; recreated on every eval run

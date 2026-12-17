@@ -364,8 +364,8 @@ if not rag_client.is_dev_server_up():
         "Start the backend (see the README), then reload this page."
     )
     st.code(
-        "uv run uvicorn rag_application.backend.main:app --reload\n"
-        "npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery",
+        "uv run uvicorn rag_application.backend.main:app --reload --port 8010\n"
+        "npx inngest-cli@latest dev -u http://127.0.0.1:8010/api/inngest --no-discovery",
         language="bash",
     )
     st.stop()

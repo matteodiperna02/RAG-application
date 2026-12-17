@@ -77,6 +77,8 @@ Items are ordered by expected impact on answer quality per unit of effort.
 
 ### 3.1 Hybrid search: dense + sparse (BM25), fused with RRF
 
+> **Status: implemented** on 2026-12-17 ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md); re-index: [development.md § 6.5](development.md#65-re-index-the-collection)). Two choices differ from the plan below: BM25 vectors come from a local encoder (`backend/sparse.py`) instead of `fastembed`, which downloads its model at run time; and the re-index copies the stored embeddings instead of re-ingesting, so it costs nothing. **Measured on the golden set:** recall@1 0.396 → 0.500, MRR 0.682 → 0.758, nDCG@5 0.763 → 0.820, no regression ([development.md § 7.4](development.md#74-hybrid-search-against-the-baseline-040)).
+
 **Problem.** Dense embeddings capture meaning but are weak on exact tokens: contract numbers, article references ("art. 12.3"), product codes, names, acronyms, amounts. These are common in business documents. Today `search()` in `backend/vector_db.py` uses only the dense vector.
 
 **Proposal.** Store a sparse BM25 vector next to the dense one and fuse the two result lists with Reciprocal Rank Fusion, in one Qdrant request through the Query API's `prefetch`.
@@ -432,8 +434,8 @@ Effort is for one developer familiar with the codebase. Impact: **H** high, **M*
 |---|---|---|---|---|
 | 1.1 | ✅ Evaluation set and baseline (done 2026-12-17) | § 2 | H (enables the rest) | 2–4 days |
 | 1.1b | Grow the golden set: more and longer documents, harder questions, so saturated metrics can move | § 2 | H | 2–3 days |
-| 1.2 | Collection aliases and re-index tooling | § 3.1 | M | 1 day |
-| 1.3 | Hybrid search (dense + BM25, RRF) | § 3.1 | H | 2–3 days |
+| 1.2 | ✅ Collection aliases and re-index tooling (with 1.3) | § 3.1 | M | 1 day |
+| 1.3 | ✅ Hybrid search (dense + BM25, RRF), implemented 2026-12-17; MRR 0.682 → 0.758 | § 3.1 | H | 2–3 days |
 | 1.4 | Reranking with a relevance threshold | § 3.2 | H | 1–2 days |
 | 1.5 | Small-to-big chunking with headings | § 3.3 | H | 2–4 days |
 | 1.6 | Contextual chunk enrichment | § 3.4 | M–H | 2 days |

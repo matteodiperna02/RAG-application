@@ -188,7 +188,7 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 
 | # | Action | Expected result |
 |---|---|---|
-| T1 | `curl http://127.0.0.1:8000/api/inngest` | `"function_count": 3`, `"mode": "dev"` |
+| T1 | `curl http://127.0.0.1:8010/api/inngest` | `"function_count": 3`, `"mode": "dev"` |
 | T2 | Open the UI with the Inngest dev server stopped | Error "Can't reach the Inngest dev server" and the start commands |
 | T3 | Ingest one PDF | Status "Done", toast, file listed with N > 0 chunks; Inngest run `RAG: Ingest PDF` completed with steps `load-and-chunk`, `delete-old`, `embed-and-upsert-1…`; output has `doc_id`, `ingested: N`; Qdrant `docs` gains N points, each with `doc_id`; the file is in `uploads/<doc_id>/` |
 | T4 | Ingest the same PDF again | Same N; output `deleted: N`; the Qdrant point count doesn't change |
@@ -243,12 +243,31 @@ The argument names match the installed SDK (`inngest` 0.5.20). `Throttle` takes 
 ### 6.3 Change the embedding model
 
 1. Set `EMBED_MODEL` and `EMBED_DIM` in `config.py`. Check the new model with `RUN_OPENAI_TESTS=1 uv run pytest -m openai`.
-2. Use a new collection (`QDRANT_COLLECTION=docs_small`) or delete `docs`: Qdrant rejects vectors of a different size.
+2. Use a new collection (`QDRANT_COLLECTION=docs_small`) or delete `docs`: Qdrant rejects vectors of a different size. The re-index tool (§ 6.5) can't help here: it copies the stored embeddings, it doesn't recompute them.
 3. Re-ingest every document.
 
 ### 6.4 Change the chat model or the prompt
 
 `LLM_MODEL` in `config.py`; the prompt, `SYSTEM_PROMPT` and `ANSWER_FORMAT` in `backend/answer.py`. The model must support strict `json_schema` responses. A prompt change makes `test_user_prompt_snapshot` fail: update its expected string. Check T6–T8 afterwards.
+
+### 6.5 Re-index the collection
+
+Needed once on every installation created before 0.4.0 (its collection has no BM25 vectors and is searched dense only), and after any change to `backend/sparse.py` or to the `BM25_*` settings. No OpenAI call: the stored embeddings are copied ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)).
+
+```bash
+./stop.sh && docker start qdrantRagDb                        # nothing may write during the copy
+uv run python -m rag_application.backend.reindex --dry-run  # what the collection is now, and what would happen
+uv run python -m rag_application.backend.reindex            # copy docs -> docs_v2, then docs becomes an alias of it
+```
+
+- The first time, `docs` is a plain collection: it's saved as a snapshot in `qdrant_backups/` (git-ignored; skip with `--no-backup`), deleted, and replaced by the alias `docs` → `docs_v2`.
+- Later runs create `docs_v3`, switch the alias in one atomic call and delete `docs_v2` (keep it with `--keep-old`).
+- If the point counts differ at the end (something wrote during the copy), the new collection is deleted and nothing is switched.
+- To go back to the backup: `curl -X POST "http://localhost:6333/collections/docs_restored/snapshots/upload?priority=snapshot" -F "snapshot=@qdrant_backups/<file>.snapshot"`, then set `QDRANT_COLLECTION=docs_restored`. It's searched dense only, as before.
+
+### 6.6 Change the search mode
+
+`RAG_SEARCH_MODE=dense` (or `sparse`) in `.env`, then restart the backend. Compare the modes with the evaluation first: `run --search-mode dense` and `run --search-mode hybrid` ([§ 7.2](#72-commands)).
 
 ---
 
@@ -281,6 +300,7 @@ Qdrant must be running and `.env` must hold a real `OPENAI_API_KEY`. A full run 
 | `... run --no-judge` | Retrieval, evidence, refusal, latency only. |
 | `... run --only msa-01,hx-02` | A few items, for quick checks while developing. |
 | `... run --top-k 10` | Another top-k (the report records it; compare only runs with the same one). |
+| `... run --search-mode dense` | Another search mode than `RAG_SEARCH_MODE` (`hybrid`, `dense`, `sparse`); recorded in the report. The eval collection is always created hybrid, so the modes compare on the same data. |
 | `uv run python -m rag_application.evaluation compare A.json B.json` | Side-by-side table, with what got better or worse. |
 | `uv run python -m rag_application.evaluation check [REPORT.json]` | Exit code 1 if a quality metric is worse than [eval/baseline.json](../eval/baseline.json) by more than its tolerance. |
 | `RUN_EVAL=1 uv run pytest -m eval` | The same run as a test: fails on errors or on a regression against the baseline. |
@@ -305,7 +325,27 @@ Recorded on 2026-12-17 with `text-embedding-3-large`, `gpt-4o-mini`, chunks of 1
 
 **What it tells us.** On this corpus the weak point is the **ranking** (`recall_at_1`, `mrr`), which is what hybrid search and reranking address ([optimization-analysis.md § 3](optimization-analysis.md#3-better-vector-search-and-retrieval-quality)). Saturated metrics can't show an improvement, only a regression: to measure answer quality and `recall_at_k`, the golden set has to grow, with more and longer documents (several chunks per page) and harder questions. Grow it before changing the chunking (§ 3.3 of the analysis), whose effects show only with many chunks.
 
-### 7.4 Changing the golden set or the corpus
+### 7.4 Hybrid search against the baseline (0.4.0)
+
+Measured on 2026-12-17 with `run --no-judge --search-mode hybrid` (same models, chunks and top-k as § 7.3), compared with the baseline by `compare`:
+
+| Metric | Dense (baseline) | Hybrid | Change |
+|---|---|---|---|
+| `retrieval.recall_at_1` | 0.396 | 0.500 | +0.104 |
+| `retrieval.mrr` | 0.682 | 0.758 | +0.075 |
+| `retrieval.ndcg_at_k` | 0.763 | 0.820 | +0.058 |
+| `retrieval.recall_at_k` | 1.000 | 1.000 | saturated |
+| `evidence.located_rate`, refusal rates | 1.000 / 1.000 / 0.000 | 1.000 / 1.000 / 0.000 | none |
+| `latency_s.retrieval_p50` / `answer_p50` | 0.191 s / 1.347 s | 0.210 s / 1.373 s | within noise |
+
+MRR by question type: `keyword` 0.731 → 0.870, `fact` 0.651 → 0.711, `multi_doc` 0.611 → 0.778, `multi_page` 1.000 → 1.000. Of the 53 answerable questions, 14 rank the right page higher, 36 are unchanged and 3 rank it lower (`msa-10`, `hx-09`, `ar-01`). `check` reports no regression.
+
+**Limits of this measurement.**
+- The run had no judge, so answer quality wasn't scored. It was saturated at 1.000 in the baseline, and the right page is in the top 5 in both runs.
+- On this small corpus, BM25 alone (`--search-mode sparse`) ranks even better than hybrid (MRR 0.814 in a local check), because most golden questions reuse the documents' words. Hybrid stays the default: it keeps the dense half for questions phrased differently from the text, which this golden set under-represents. Revisit the choice when the golden set grows (§ 7.3).
+- The baseline isn't replaced: a new baseline needs two full runs with the judge (§ 7.5).
+
+### 7.5 Changing the golden set or the corpus
 
 1. Edit [eval/corpus/](../eval/corpus/) (pages separated by a line `--- page break ---`; a page must fit on one A4 page at 10 pt) or [eval/golden_set.json](../eval/golden_set.json).
 2. A reference answer holds **only what the question asks for**: the judge treats anything else in it as required and marks answers that leave it out as incomplete.
@@ -314,7 +354,7 @@ Recorded on 2026-12-17 with `text-embedding-3-large`, `gpt-4o-mini`, chunks of 1
 
 The same applies to a change of the judge model or of its rubric (bump `JUDGE_RUBRIC_VERSION` in `evaluation/judge.py`).
 
-### 7.5 When a change is accepted
+### 7.6 When a change is accepted
 
 A change to retrieval or answering is merged only if `check` reports no regression and the change improves at least one metric, or saves cost or latency with no regression. Put the `compare` table in the pull request. When the new numbers become the reference, replace `eval/baseline.json` in the same commit.
 

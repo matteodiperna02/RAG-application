@@ -19,6 +19,7 @@ An ADR records one significant design decision: the context, the decision and it
 | [0013](0013-document-library-and-scoped-questions.md) | Document library through Inngest, questions scoped by a Qdrant filter | Accepted | 2026-12-13 |
 | [0014](0014-poll-runs-through-graphql.md) | Poll run results through the dev server's GraphQL API | Accepted | 2026-12-13 |
 | [0015](0015-offline-evaluation-suite.md) | Offline evaluation on a golden set, with page-level relevance and an LLM judge | Accepted | 2026-12-17 |
+| [0016](0016-hybrid-search-bm25-rrf.md) | Hybrid search: dense + BM25 in one collection, fused with RRF, behind an alias | Accepted | 2026-12-17 |
 
 ## Template
 

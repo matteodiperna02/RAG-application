@@ -184,7 +184,7 @@ def _wait_for_output(event_id, timeout_s, poll_s=0.2):
 ## 5. How the pieces talk to each other
 
 ```
- Streamlit UI                Inngest dev server (:8288)               uvicorn (:8000) /api/inngest
+ Streamlit UI                Inngest dev server (:8288)               uvicorn (:8010) /api/inngest
       │  send event                 │                                          │
       │────────────────────────────▶│  find functions for the event           │
       │                             │── POST: run step 1 ────────────────────▶│ load-and-chunk / embed-and-search
@@ -203,16 +203,16 @@ On start-up, the dev server calls `/api/inngest` to sync and registers the three
 
 ## 6. Running it locally
 
-**Terminal 1: backend (port 8000)**
+**Terminal 1: backend (port 8010)**
 
 ```bash
-uv run uvicorn rag_application.backend.main:app --reload
+uv run uvicorn rag_application.backend.main:app --reload --port 8010
 ```
 
 **Terminal 2: Inngest dev server and dashboard (port 8288)**
 
 ```bash
-npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
+npx inngest-cli@latest dev -u http://127.0.0.1:8010/api/inngest --no-discovery
 ```
 
 - `npx inngest-cli@latest dev` downloads and starts the latest dev server (needs Node.js).
@@ -225,7 +225,7 @@ Then open http://localhost:8288.
 
 | Check | Expected result |
 |---|---|
-| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
+| `curl http://127.0.0.1:8010/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
 | Dashboard → **Apps** | `rag_app` listed as synced, with no error |
 | Dashboard → **Functions** | `RAG: Ingest PDF` and `RAG: Query PDF` |
 

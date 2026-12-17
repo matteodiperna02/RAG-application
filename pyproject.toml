@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "qdrant-client>=1.20.0",
     "requests>=2.34.2",
+    "snowballstemmer>=3.2.1",
     "streamlit[pdf]>=1.68.0",
     "uvicorn>=0.56.0",
 ]

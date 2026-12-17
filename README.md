@@ -8,7 +8,7 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 
 | Version | Status | Next version |
 |---|---|---|
-| **`0.3.0`** (2026-12-13) | Stable single-tenant core, now with a document library: list, open and select stored documents to scope questions; only quoted documents are shown as sources; redesigned sidebar with light and dark theme. Single host, development mode | Later versions move toward the hosted multi-tenant service, starting with flow control ([roadmap](#12-version-and-roadmap)) |
+| **`0.3.0`** (2026-12-13) | Stable single-tenant core, now with a document library: list, open and select stored documents to scope questions; only quoted documents are shown as sources; redesigned sidebar with light and dark theme. Single host, development mode | `0.4.0` (in development): measurable quality and hybrid search, see [§ 12.1](#121-next-version-040-unreleased-measurable-retrieval-quality); later versions move toward the hosted multi-tenant service ([roadmap](#12-version-and-roadmap)) |
 
 ---
 
@@ -35,12 +35,13 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 | Feature | Details |
 |---|---|
 | **PDF ingestion** | Upload one or more PDFs (up to 50 MB each, hundreds of pages) from the browser. Each one is split into chunks, embedded and stored in a vector database in batches of 100, with the page number of every chunk. |
+| **Hybrid search** | Each question is matched both by meaning (embeddings) and by its exact words (BM25), and the two rankings are fused, so contract numbers, error codes and names are found even when the wording differs ([ADR-0016](docs/adr/0016-hybrid-search-bm25-rrf.md)). |
 | **Grounded answers** | Questions are answered by `gpt-4o-mini` using only the top-k most similar passages (k is adjustable from 1 to 20). If the passages don't contain the answer, the model says so. |
 | **Sources and evidence** | Each answer lists the files the model quoted, with pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. Files that were retrieved but not quoted aren't listed. |
 | **Document library** | The sidebar lists every stored document, from all sessions. Click one to read it; uncheck documents to leave them out of your questions. |
 | **Document identity** | A document is identified by the hash of its bytes, not its name. Re-uploading the same file never duplicates it, and a new version leaves no stale chunks behind. With **Replace documents with the same name** on, a new file replaces the stored one with that name; off, both are kept and listed apart. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
-| **Automated tests** | `uv run pytest` runs about 300 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
+| **Automated tests** | `uv run pytest` runs about 320 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
 | **Quality evaluation** | `uv run python -m rag_application.evaluation run` measures retrieval (recall, MRR, nDCG), answers (faithfulness, relevance, correctness, judged by an LLM), evidence and refusals on a 60-question golden set, and compares them with a committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation)). |
 
 ---
@@ -50,9 +51,10 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 ```
  INGEST   PDF ──▶ text per page ──▶ chunks (≤1000 tokens, 200 overlap) ──▶ OpenAI embeddings ──▶ Qdrant
           (PDFReader)               (SentenceSplitter)                     (text-embedding-3-large, 3072 dims)
+                                                                           + BM25 word weights (local)
 
  QUERY    question ──▶ embedding ──▶ top-k similar chunks ──▶ gpt-4o-mini (JSON: answer + quotes) ──▶ answer + sources
-                                     (Qdrant, cosine)                                                    + highlighted evidence
+                                     (Qdrant: cosine + BM25, fused with RRF)                             + highlighted evidence
 ```
 
 The system runs as four local processes:
@@ -60,7 +62,7 @@ The system runs as four local processes:
 ```
 ┌───────────────────┐ 1. send event ┌───────────────────┐ 2. run function ┌────────────────────┐
 │ Streamlit UI      │ ────────────▶ │ Inngest dev server│ ──────────────▶ │ FastAPI app        │
-│ rag_application.ui│ ◀──────────── │ :8288 (dashboard) │ ◀────────────── │ :8000 /api/inngest │
+│ rag_application.ui│ ◀──────────── │ :8288 (dashboard) │ ◀────────────── │ :8010 /api/inngest │
 │ :8501             │ 4. poll result└───────────────────┘ 3. step results└──────┬──────────┬──┘
 └───────────────────┘                                                         │          │
                                                                        OpenAI API   Qdrant :6333
@@ -82,6 +84,7 @@ The UI never calls the API directly: it sends **events** (`rag/ingest_pdf`, `rag
 | `llama-index-readers-file` | 0.8.0 | PDF text extraction (`PDFReader`, based on `pypdf`) |
 | `openai` | 3.65.0 | Embeddings (`text-embedding-3-large`) |
 | `qdrant-client` | 1.20.0 | Client for the Qdrant vector database |
+| `snowballstemmer` | 3.2.1 | Word stemming for the BM25 half of hybrid search |
 | `python-dotenv` | 1.2.4 | Loads `OPENAI_API_KEY` from `.env` |
 | `streamlit[pdf]` | 1.68.0 | Web UI, including the embedded PDF viewer |
 | `pymupdf` | 2.2 | Locates and highlights evidence inside the PDF in the UI |
@@ -105,7 +108,9 @@ RAG-application/
 │   │   ├── main.py                 #     FastAPI app, Inngest client, the three Inngest functions
 │   │   ├── answer.py               #     Prompt, answer JSON schema, answer parsing
 │   │   ├── data_loader.py          #     PDF → chunks with page numbers; OpenAI embeddings
-│   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, search; point IDs
+│   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, hybrid search; point IDs
+│   │   ├── sparse.py               #     BM25 sparse vectors (keyword half of hybrid search)
+│   │   ├── reindex.py              #     CLI: copy the collection into the current schema behind an alias
 │   │   └── custom_types.py         #     Pydantic models passed between steps
 │   ├── ui/                         #   Client side, run by Streamlit
 │   │   ├── app.py                  #     Sidebar (upload, library), chat, source preview panel
@@ -125,6 +130,7 @@ RAG-application/
 ├── .python-version                 # Python 3.12
 ├── .env                            # OPENAI_API_KEY (create it; never commit it)
 ├── qdrant_storage/                 # Qdrant data, written by Docker (git-ignored)
+├── qdrant_backups/                 # Snapshots saved by the re-index tool (git-ignored)
 └── uploads/                        # PDFs uploaded through the UI, as <doc_id>/<file name> (git-ignored)
 ```
 
@@ -214,7 +220,7 @@ uv run pytest                       # all tests pass (integration tests are skip
 
 Run it from the project root. The script starts the four parts below in order, waits for each one to answer before starting the next, and opens http://localhost:8501 in the browser.
 
-- **Before starting**, it checks that `uv`, `docker` and `npx` are installed, that `.env` contains `OPENAI_API_KEY` and that ports 8000, 8288 and 8501 are free. If `.venv` is missing, it runs `uv sync`.
+- **Before starting**, it checks that `uv`, `docker` and `npx` are installed, that `.env` contains `OPENAI_API_KEY` and that ports 8010, 8288 and 8501 are free. If `.venv` is missing, it runs `uv sync`.
 - **Qdrant:** if Docker Desktop isn't running, the script opens it. It then starts `qdrantRagDb`, or creates it with the `docker run` of [Step 4](#step-4-create-the-qdrant-container) if it doesn't exist.
 - **Logs:** each process writes to `logs/backend.log`, `logs/inngest.log` and `logs/ui.log` (git-ignored). If a process fails, the script shows the last lines of its log.
 - **Stopping:** `Ctrl+C` stops the backend, Inngest and the UI. Qdrant is stopped only if the script started it. If any process exits on its own, the script stops the others.
@@ -228,7 +234,7 @@ Run it from the project root. The script starts the four parts below in order, w
 Use it from another terminal, or when the `./start.sh` terminal is no longer available.
 
 - If `./start.sh` is running, `stop.sh` asks it to stop, as `Ctrl+C` would. The PID of the running `start.sh` is in `logs/start.pid`.
-- Then it stops anything of this project still listening on ports 8000, 8288 or 8501, for example parts you started by hand with the steps below. A process of another program on one of those ports is left alone, with a warning.
+- Then it stops anything of this project still listening on ports 8010, 8288 or 8501, for example parts you started by hand with the steps below. A process of another program on one of those ports is left alone, with a warning.
 - Finally it stops the `qdrantRagDb` container. The data stays in `qdrant_storage/`, and Docker Desktop is left open.
 
 If you'd rather run each part yourself, for example to watch its output live, follow the steps below.
@@ -243,10 +249,10 @@ Start the four parts **in this order**, each in its own terminal, from the proje
 docker start qdrantRagDb            # if it isn't running already (check with: docker ps)
 ```
 
-#### Terminal 1: FastAPI backend (port 8000)
+#### Terminal 1: FastAPI backend (port 8010)
 
 ```bash
-uv run uvicorn rag_application.backend.main:app --reload
+uv run uvicorn rag_application.backend.main:app --reload --port 8010
 ```
 
 - `rag_application.backend.main:app` is the `app` object in [src/rag_application/backend/main.py](src/rag_application/backend/main.py).
@@ -256,7 +262,7 @@ uv run uvicorn rag_application.backend.main:app --reload
 #### Terminal 2: Inngest dev server (port 8288)
 
 ```bash
-npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest --no-discovery
+npx inngest-cli@latest dev -u http://127.0.0.1:8010/api/inngest --no-discovery
 ```
 
 - `-u` is the app's Inngest endpoint. It **must end in `/api/inngest`**, or the dashboard shows `url_not_found` and no functions.
@@ -280,7 +286,7 @@ The browser opens at http://localhost:8501. If the page shows *"Can't reach the 
 | http://localhost:8501 | The application (Streamlit UI) |
 | http://localhost:8288 | Inngest dashboard: runs, traces, events, manual invokes |
 | http://localhost:6333/dashboard | Qdrant dashboard: collection `docs` and its points |
-| http://127.0.0.1:8000/api/inngest | Backend endpoint used by Inngest (JSON health information) |
+| http://127.0.0.1:8010/api/inngest | Backend endpoint used by Inngest (JSON health information) |
 
 ---
 
@@ -325,10 +331,10 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 |---|---|
 | `uv run pytest` | All tests pass, in a few seconds. With Qdrant stopped, the integration tests are *skipped* with the reason. Details: [docs/development.md § 4](docs/development.md#4-tests). |
 | `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
-| `curl http://127.0.0.1:8000/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
+| `curl http://127.0.0.1:8010/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
 | Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk`, `delete-old` and `embed-and-upsert-1` (one per 100 chunks); output `{"doc_id": "…", "source_name": "file.pdf", "ingested": N, "deleted": M}` |
-| Qdrant dashboard → **Collections** | `docs`, vector size 3072, distance Cosine; N new points, each with `doc_id` and `source` in its payload, and M points fewer from earlier copies |
+| Qdrant dashboard → **Collections** | `docs` (or `docs_v2` with alias `docs` after a re-index), vectors `dense` (3072, Cosine) and `bm25` (sparse); N new points, each with `doc_id` and `source` in its payload, and M points fewer from earlier copies |
 | Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search` and `llm-answer` |
 
 The automated tests don't cover the Streamlit UI: for that, a step-by-step manual test plan is in [docs/development.md § 5](docs/development.md#5-manual-test-plan). For errors, see [docs/troubleshooting.md](docs/troubleshooting.md).
@@ -374,9 +380,22 @@ Full walkthrough with all screenshots, from the empty start page to scoped quest
 
 The project follows [Semantic Versioning](https://semver.org/); every change is listed in the [CHANGELOG](CHANGELOG.md).
 
-**Current version: `0.3.0`.** Below, every published version with the features it added; the technical details of each change are in the [CHANGELOG](CHANGELOG.md).
+**Current version: `0.3.0`.** Below, the version in development and every published version with the features it added; the technical details of each change are in the [CHANGELOG](CHANGELOG.md).
 
-### 12.1 Version `0.3.0` (2026-12-13): document library
+### 12.1 Next version `0.4.0` (unreleased): measurable retrieval quality
+
+The first items of the [optimization analysis](docs/optimization-analysis.md): measure quality first, then improve the ranking, which the measurement showed to be the weak point.
+
+| Feature | What it does |
+|---|---|
+| **Quality evaluation** | `uv run python -m rag_application.evaluation run` scores retrieval, answers (LLM judge), evidence and refusals on a 60-question golden set over a fictitious five-document corpus, and `compare` / `check` compare a run with the committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation), [ADR-0015](docs/adr/0015-offline-evaluation-suite.md)). |
+| **Hybrid search** | Questions are matched by meaning (embeddings) and by exact words (BM25), fused with Reciprocal Rank Fusion in one Qdrant request; `RAG_SEARCH_MODE` switches to `dense` or `sparse` ([ADR-0016](docs/adr/0016-hybrid-search-bm25-rrf.md)). On the golden set the right page comes first for 50 % of the questions instead of 40 % (MRR 0.682 → 0.758), with the largest gain on codes and names ([docs/development.md § 7.4](docs/development.md#74-hybrid-search-against-the-baseline-040)). |
+| **Re-index without cost** | `uv run python -m rag_application.backend.reindex` moves a collection to the current schema behind an alias, reusing the stored embeddings: no OpenAI calls, a backup in `qdrant_backups/` and an atomic switch. |
+| **Backend on port 8010** | The FastAPI backend listens on 8010 instead of 8000, leaving 8000 free for other projects; `start.sh`, `stop.sh` and the docs are updated. |
+
+**Upgrading from 0.3.0:** collections created before 0.4.0 have no BM25 vectors and are searched by meaning only, with a warning in the backend log. Run the re-index once, with the app stopped: `uv run python -m rag_application.backend.reindex` (`--dry-run` shows what it would do). It copies the stored embeddings (no OpenAI cost) and saves a backup in `qdrant_backups/` ([docs/development.md § 6.5](docs/development.md#65-re-index-the-collection)).
+
+### 12.2 Version `0.3.0` (2026-12-13): document library
 
 Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as a source.
 
@@ -392,7 +411,7 @@ Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as 
 | **New Inngest function** | `RAG: List documents` (event `rag/list_documents`), which the library uses; the query event accepts `doc_ids` and `legacy_sources` to limit the search. |
 | **One-command start** | `./start.sh` checks the prerequisites, starts Qdrant, backend, Inngest and UI in order, and stops them all with `Ctrl+C` or `./stop.sh` ([§ 7](#7-running-the-application)). |
 
-### 12.2 Version `0.2.0` (2026-12-13): a stable base
+### 12.3 Version `0.2.0` (2026-12-13): a stable base
 
 Solved the three issues that kept the first release from being a reliable core for the product, because every later feature depends on them.
 
@@ -410,7 +429,7 @@ Solved the three issues that kept the first release from being a reliable core f
 
 **Upgrading from 0.1.0:** documents ingested by 0.1.0 have no content hash. They stay searchable (marked *0.1.0* in the library), and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
 
-### 12.3 Version `0.1.0` (2026-12-08): first end-to-end release
+### 12.4 Version `0.1.0` (2026-12-08): first end-to-end release
 
 The first end-to-end RAG pipeline.
 

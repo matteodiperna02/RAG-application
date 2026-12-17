@@ -16,6 +16,7 @@ Status as of version 0.3.0 (2026-12-13).
 | KI-9 | Security | Dev mode only: no authentication, no Inngest signing key. | Must not be exposed on a network. | Run locally. |
 | KI-12 | Ingest | With *Replace* on, a document is deleted before its new version is stored: while it's re-ingested it's partly or fully missing from search, and a re-ingestion that fails after `delete-old` leaves it partly indexed ([ADR-0012](adr/0012-content-hash-document-identity.md)). | A few seconds without that document; after a failure, incomplete answers. | Ingest it again. |
 | KI-13 | Ingest | Points ingested by 0.1.0 have no `doc_id`. Re-uploading such a file with *Replace* off keeps the old and new copies. | Duplicated passages; the file appears twice under **Sources**. | Re-upload it with *Replace* on, or start clean. |
+| KI-14 | Query | BM25 stemming and stop words are English ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)). | In other languages, plurals and verb forms don't match each other in the keyword half of hybrid search; exact words, codes and the dense half work. | Set `BM25_LANGUAGE` (stemmer only) and re-index, for a corpus in one language. |
 | KI-11 | Config | The UI sends events through the Inngest SDK default URL; `INNGEST_DEV_URL` affects only health check and polling. | Moving the dev server off port 8288 needs `INNGEST_BASE_URL` too. | Keep the default port. |
 
 ---
