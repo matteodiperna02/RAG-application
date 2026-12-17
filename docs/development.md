@@ -234,7 +234,7 @@ import datetime
 )
 ```
 
-The argument names match the installed SDK (`inngest` 0.5.20). Note that the video uses `count=` for `Throttle`; this SDK version uses `limit=`.
+The argument names match the installed SDK (`inngest` 0.5.20). `Throttle` takes `limit=` in this version; older examples use `count=`.
 
 ### 6.3 Change the embedding model
 

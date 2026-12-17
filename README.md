@@ -1,12 +1,14 @@
 # RAG-application
 
-A Retrieval-Augmented Generation (RAG) application for PDFs, built to learn how RAG works and how it can be used in business cases.
+A document question-answering service for teams, built on Retrieval-Augmented Generation (RAG). It turns a library of PDFs (contracts, policies, manuals, reports, research papers) into a knowledge base that answers questions in natural language, with every claim traceable to a sentence on a page.
 
-You upload PDFs and ask questions about them in a chat. An OpenAI model answers **using only passages retrieved from your documents**. Each answer lists its sources, and you can open each source PDF to see the sentences the model quoted, highlighted on the page.
+Users upload PDFs and ask questions about them in a chat. An OpenAI model answers **using only passages retrieved from your documents**. Each answer lists its sources, and each source PDF opens with the sentences the model quoted highlighted on the page.
+
+**Deployment model.** The product is designed as a SaaS. This release is the single-tenant core, running in development mode on one host; the path to a hosted, multi-tenant service (authentication, object storage, managed vector database, production orchestration) is described in [docs/optimization-analysis.md](docs/optimization-analysis.md) and in the [roadmap](docs/known-issues.md#2-roadmap).
 
 | Version | Status | Next version |
 |---|---|---|
-| **`0.3.0`** (2026-12-13) | Stable base for building more complete RAG projects, now with a document library: list, open and select stored documents to scope questions; only quoted documents are shown as sources; redesigned sidebar with light and dark theme. Single machine, development mode | Later versions build on this base, starting with flow control ([roadmap](#12-version-and-roadmap)) |
+| **`0.3.0`** (2026-12-13) | Stable single-tenant core, now with a document library: list, open and select stored documents to scope questions; only quoted documents are shown as sources; redesigned sidebar with light and dark theme. Single host, development mode | Later versions move toward the hosted multi-tenant service, starting with flow control ([roadmap](#12-version-and-roadmap)) |
 
 ---
 
@@ -25,7 +27,6 @@ You upload PDFs and ask questions about them in a chat. An OpenAI model answers 
 11. [Demo](#11-demo)
 12. [Version and roadmap](#12-version-and-roadmap)
 13. [Documentation](#13-documentation)
-14. [Sources](#14-sources)
 
 ---
 
@@ -390,7 +391,7 @@ Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as 
 
 ### 12.2 Version `0.2.0` (2026-12-13): a stable base
 
-Solved the three issues that kept the prototype from being a starting point for more complete RAG projects, because every later feature depends on them.
+Solved the three issues that kept the first release from being a reliable core for the product, because every later feature depends on them.
 
 | Feature | What it does |
 |---|---|
@@ -406,7 +407,7 @@ Solved the three issues that kept the prototype from being a starting point for 
 
 **Upgrading from 0.1.0:** documents ingested by 0.1.0 have no content hash. They stay searchable (marked *0.1.0* in the library), and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
 
-### 12.3 Version `0.1.0` (2026-12-08): working prototype
+### 12.3 Version `0.1.0` (2026-12-08): first end-to-end release
 
 The first end-to-end RAG pipeline.
 
@@ -419,7 +420,7 @@ The first end-to-end RAG pipeline.
 | **Observability** | Every ingestion and question is a traced run in the Inngest dashboard, with automatic retries. |
 | **Local stack** | FastAPI app serving the Inngest functions, Inngest dev server, Qdrant in Docker, uv project. |
 
-Later versions build on this base: flow control, deleting documents from the UI, chat history, OCR and production deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
+Later versions build on this core: flow control, deleting documents from the UI, chat history, OCR and the hosted multi-tenant deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
 
 ---
 
@@ -437,12 +438,7 @@ Start from the documentation index: **[docs/README.md](docs/README.md)**.
 | [Troubleshooting](docs/troubleshooting.md) | Symptoms, causes and fixes by component |
 | [Known issues and roadmap](docs/known-issues.md) | Current limitations and planned work |
 | [Future features](docs/future-features.md) | Ideas for later implementations, not yet planned |
+| [Optimization analysis](docs/optimization-analysis.md) | What can be optimized (retrieval, cost, latency, cloud, multi-tenancy) and how |
 | [Architecture Decision Records](docs/adr/README.md) | Why each main design choice was made |
 | Technology guides | [Inngest](docs/technologies/inngest.md) · [Qdrant](docs/technologies/qdrant.md) · [Docker](docs/technologies/docker.md) · [Streamlit UI](docs/technologies/streamlit.md) |
 | [Changelog](CHANGELOG.md) | What changed in each milestone |
-
----
-
-## 14. Sources
-
-- Video: ["How to Build a Production-Ready RAG AI Agent in Python"](https://www.youtube.com/watch?v=AUQJ9eeP-Ls), Tech With Tim. Transcript: [docs/reference/transcription.md](docs/reference/transcription.md).

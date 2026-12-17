@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **System** | RAG-application, version 0.3.0 |
-| **Scope** | Local, single-user prototype for question answering over PDFs |
+| **Scope** | Single-tenant core of a SaaS for question answering over PDFs; development deployment on one host |
 | **Related** | [interfaces.md](interfaces.md) · [configuration.md](configuration.md) · [ADRs](adr/README.md) |
 
 ---
@@ -14,7 +14,7 @@ The system lets a user upload PDFs and ask questions about them in natural langu
 
 **In scope:** PDF ingestion with page tracking, semantic retrieval, grounded answers with evidence, a web UI, observability of every workflow.
 
-**Out of scope (for now):** authentication and multi-tenancy, OCR of scanned PDFs, conversational memory across questions, deployment to production. See [known-issues.md](known-issues.md).
+**Out of scope for this release:** authentication and multi-tenancy, OCR of scanned PDFs, conversational memory across questions, the hosted production deployment. See [known-issues.md](known-issues.md) and, for the target cloud architecture, [optimization-analysis.md](optimization-analysis.md).
 
 ---
 
@@ -243,7 +243,7 @@ Full schemas: [interfaces.md](interfaces.md).
 
 ## 9. Deployment
 
-Development only: four processes on one machine, started as described in the [README](../README.md#7-running-the-application). A production deployment would need `is_production=True` with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`, a hosted Qdrant, shared object storage for PDFs instead of a local path, and authentication in front of the UI.
+Development only: four processes on one machine, started as described in the [README](../README.md#7-running-the-application). A production deployment would need `is_production=True` with `INNGEST_EVENT_KEY` and `INNGEST_SIGNING_KEY`, a hosted Qdrant, shared object storage for PDFs instead of a local path, and authentication in front of the UI. The target architecture is described in [optimization-analysis.md](optimization-analysis.md).
 
 ---
 

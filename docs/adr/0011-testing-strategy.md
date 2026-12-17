@@ -4,7 +4,7 @@
 - **Date:** 2026-12-08
 
 ## Context
-Until 0.1.0 the only check was the manual test plan (KI-10). Every change to chunking, retrieval, the prompt or the evidence matching could silently break the pipeline. Before the repository can be the base for other RAG projects (roadmap 0.2.0), it needs a suite that:
+Until 0.1.0 the only check was the manual test plan (KI-10). Every change to chunking, retrieval, the prompt or the evidence matching could silently break the pipeline. Before the core can carry the product's later features (roadmap 0.2.0), it needs a suite that:
 
 - runs with one command and no setup beyond `uv sync`, on a machine without an OpenAI key;
 - never spends money or depends on the internet by accident;

@@ -24,7 +24,7 @@ Status as of version 0.3.0 (2026-12-13).
 
 ### 2.1 Version 0.2.0: stable base (released 2026-12-13)
 
-Goal: a reliable starting point for building more complete RAG projects on top of this repository. All three items are required for the release, and all three are done.
+Goal: a reliable core for every later feature of the product. All three items are required for the release, and all three are done.
 
 | # | Item | Solves | Done when |
 |---|---|---|---|
@@ -53,7 +53,7 @@ Ordered by priority.
 4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
 5. **OCR** for scanned PDFs (KI-3).
 
-Ideas that aren't planned for a version yet are in [future-features.md](future-features.md).
+Ideas that aren't planned for a version yet are in [future-features.md](future-features.md). The technical analysis behind the later items (retrieval quality, cost, latency, cloud deployment) is in [optimization-analysis.md](optimization-analysis.md).
 
 ---
 

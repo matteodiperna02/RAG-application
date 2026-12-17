@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+- Documentation describes the product as a SaaS whose current release is the single-tenant core; references to the external tutorial and its transcript (`docs/reference/transcription.md`, removed) are gone, and examples no longer use personal paths.
+
+### Added
+- [docs/optimization-analysis.md](docs/optimization-analysis.md): what can be optimized (retrieval quality, ingestion, latency, cost, cloud and multi-tenant architecture, security, licensing) and how, with a prioritized plan.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
@@ -24,7 +30,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [0.2.0] - 2026-12-13
 
-A stable base for building more complete RAG projects: automated tests (KI-10), batched ingestion for large PDFs (KI-2) and reliable document identity (KI-1, KI-4).
+A stable core for the product's later features: automated tests (KI-10), batched ingestion for large PDFs (KI-2) and reliable document identity (KI-1, KI-4).
 
 ### Fixed
 - A boolean `passage` in the model's evidence (`true`) was read as passage 1; it is now ignored.

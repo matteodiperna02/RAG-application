@@ -66,7 +66,7 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | `ResponseHandlingException` / connection refused on `localhost:6333` | The container isn't running. | `docker start qdrantRagDb`. |
 | `Wrong input: Vector dimension error: expected dim: 3072, got 1536` | The embedding model doesn't match the collection. | Use `text-embedding-3-large`, or a new collection ([development.md § 6.3](development.md#63-change-the-embedding-model)). |
 | `Unable to parse UUID` | A point ID that isn't an integer or UUID. | Use `point_id(doc_id, i)` from `backend/vector_db.py`. |
-| `AttributeError: 'QdrantClient' object has no attribute 'search'` | Code copied from the video. | Use `query_points(..., query=vector).points` ([qdrant.md § 3.7](technologies/qdrant.md#37-difference-from-the-video)). |
+| `AttributeError: 'QdrantClient' object has no attribute 'search'` | Code written for an older `qdrant-client`, which had `search`. | Use `query_points(..., query=vector).points` ([qdrant.md § 3.7](technologies/qdrant.md#37-changes-from-earlier-qdrant-client-versions)). |
 | Answers say the documents don't contain the answer, for anything | Empty collection (wiped data or new `QDRANT_COLLECTION`). | Check the point count in the Qdrant dashboard; re-ingest. |
 | Old content still appears after re-ingesting a shorter version of a file | Leftover chunks beyond the new chunk count ([known-issues.md](known-issues.md)). | Delete the collection and re-ingest. |
 

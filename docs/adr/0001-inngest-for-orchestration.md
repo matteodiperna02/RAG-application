@@ -4,7 +4,7 @@
 - **Date:** 2026-12-07
 
 ## Context
-Ingestion and querying chain several slow, failure-prone operations: PDF parsing, OpenAI calls (timeouts, rate limits), Qdrant writes. A plain FastAPI endpoint would need hand-written retries, logging and tracing, and a failure would restart the whole pipeline. The project's goal, following the reference video, is a RAG app with production concerns: observability, retries, throttling, rate limiting.
+Ingestion and querying chain several slow, failure-prone operations: PDF parsing, OpenAI calls (timeouts, rate limits), Qdrant writes. A plain FastAPI endpoint would need hand-written retries, logging and tracing, and a failure would restart the whole pipeline. As a SaaS, the product needs production concerns from the first release: observability, retries, throttling, rate limiting.
 
 ## Decision
 Each workflow is an Inngest function triggered by an event (`rag/ingest_pdf`, `rag/query_pdf_ai`), served by FastAPI at `/api/inngest`. Each unit of work is a named step; the LLM call uses `step.ai.infer` so its prompt, response and usage are traced.

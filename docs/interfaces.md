@@ -37,7 +37,7 @@ Indexes one PDF. The document's identity is the SHA-256 of the file's bytes (`do
 ```json
 {
   "name": "rag/ingest_pdf",
-  "data": { "pdf_path": "/Users/me/RAG-application/uploads/3f2a…/report.pdf", "source_name": "report.pdf", "replace": true }
+  "data": { "pdf_path": "/srv/rag-application/uploads/3f2a…/report.pdf", "source_name": "report.pdf", "replace": true }
 }
 ```
 

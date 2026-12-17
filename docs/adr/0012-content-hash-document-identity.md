@@ -37,4 +37,4 @@ The roadmap for 0.2.0 asked for both "re-ingesting a shorter version leaves no s
 - **Always replace by name:** KI-4 would stay unsolved. **Never replace:** every new version would add to the old one, so KI-1 would just move elsewhere.
 - **Ask the user per file:** needs a list of stored documents in the UI (KI-7, a later version).
 - **Store then sweep** (upsert the new points tagged with the run, then delete the other tags): no window where the document is missing, but it needs a run tag in every payload and a failure handler to remove half-stored versions. Worth reconsidering for a production deployment.
-- **A migration script for 0.1.0 data:** more code than the problem is worth for a prototype with a few documents; deleting the collection and re-ingesting is simpler.
+- **A migration script for 0.1.0 data:** more code than the problem is worth for the small amount of data stored by 0.1.0; deleting the collection and re-ingesting is simpler.

@@ -46,7 +46,7 @@ The LLM cannot read every PDF for every question: it would be slow, expensive an
 
 ## 3. The code, line by line
 
-The class lives in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py). The video writes it from 28:12 to 36:43. This is the core of the file, updated for the installed `qdrant-client` 1.20, with page-aware citations and defaults read from `config.py`. The parts added for document identity (payload indexes, `count`, `delete`, `point_id`, `stale_points_filter`, and `doc_id` in the citations) are explained in § 3.8:
+The class lives in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py). This is the core of the file, written for the installed `qdrant-client` 1.20, with page-aware citations and defaults read from `config.py`. The parts added for document identity (payload indexes, `count`, `delete`, `point_id`, `stale_points_filter`, and `doc_id` in the citations) are explained in § 3.8:
 
 ```python
 from qdrant_client import QdrantClient
@@ -294,13 +294,13 @@ Example result:
                {"source": "report.pdf", "page": 5, "text": "The main driver was..."}]}
 ```
 
-The citations are numbered `[1]`, `[2]`, … in the `gpt-4o-mini` prompt, so the model can say which passage each quote comes from; the sources are shown to the user under the answer. The video returns only `contexts` and `sources`, which loses the link between each passage and its PDF; `citations` keeps it.
+The citations are numbered `[1]`, `[2]`, … in the `gpt-4o-mini` prompt, so the model can say which passage each quote comes from; the sources are shown to the user under the answer. Returning only `contexts` and `sources` would lose the link between each passage and its PDF; `citations` keeps it.
 
-### 3.7 Difference from the video
+### 3.7 Changes from earlier qdrant-client versions
 
-The video calls `self.client.search(collection_name=..., query_vector=..., with_payload=True, limit=top_k)`. That method was removed from `qdrant-client`, and version 1.20 (installed in this project) no longer has it.
+Many examples call `self.client.search(collection_name=..., query_vector=..., with_payload=True, limit=top_k)`. That method was removed from `qdrant-client`, and version 1.20 (installed in this project) no longer has it. Compared with a minimal implementation:
 
-| Video | This project |
+| Minimal example / older client | This project |
 |---|---|
 | `results = self.client.search(...)` | `results = self.client.query_points(...).points` |
 | `query_vector=query_vector` | `query=query_vector` |
@@ -448,4 +448,3 @@ See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specif
 - Qdrant documentation: https://qdrant.tech/documentation/
 - Python client: https://python-client.qdrant.tech/
 - Query API (`query_points`): https://qdrant.tech/documentation/concepts/search/
-- Reference video transcript, 25:06 to 36:43: [reference/transcription.md](../reference/transcription.md)

@@ -276,4 +276,3 @@ See [troubleshooting.md § 3](../troubleshooting.md#3-inngest).
 - AI inference (`step.ai.infer`): https://www.inngest.com/docs/features/inngest-functions/steps-workflows/step-ai-orchestration
 - Dev server: https://www.inngest.com/docs/dev-server
 - Flow control: https://www.inngest.com/docs/guides/flow-control
-- Reference video transcript: [reference/transcription.md](../reference/transcription.md)

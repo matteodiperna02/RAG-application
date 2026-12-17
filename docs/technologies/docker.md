@@ -8,12 +8,12 @@ This document explains what Docker does, why this project needs it, and how to s
 
 Docker is a tool that **runs software in isolated boxes called containers**.
 
-A container holds a program together with everything it needs to run (its libraries, its settings, its operating-system files). You don't install the program on your Mac: you download a ready-made package and Docker runs it for you.
+A container holds a program together with everything it needs to run (its libraries, its settings, its operating-system files). You don't install the program on the host: you download a ready-made package and Docker runs it for you.
 
 | Feature | What it means |
 |---|---|
 | **No installation** | You run Qdrant without installing it on macOS. One command downloads and starts it. |
-| **Same everywhere** | The container behaves the same on your Mac, on Windows and on a Linux server. |
+| **Same everywhere** | The container behaves the same on macOS, on Windows and on a Linux server. |
 | **Isolation** | The program sees only its own files and the ports and folders you give it. Deleting the container leaves your system clean. |
 | **Start and stop** | One click (or one command) starts or stops it, without touching your Python code. |
 
@@ -25,7 +25,7 @@ Docker is the simplest way to run that server on your own computer:
 
 ```
  Python code (qdrant-client)  ---- HTTP :6333 ---->  Qdrant server (inside a Docker container)
-                                                     data saved in ./qdrant_storage on your Mac
+                                                     data saved in ./qdrant_storage on the host
 ```
 
 ---
@@ -38,16 +38,16 @@ Docker is the simplest way to run that server on your own computer:
 | **Container** | A running (or stopped) copy of an image. Here: the container named `qdrantRagDb`. You can create many containers from one image. |
 | **Docker Hub** | The public registry Docker downloads images from (`hub.docker.com`). |
 | **Pull** | Downloading an image to your computer (`docker pull qdrant/qdrant`). |
-| **Port mapping** | Connects a port on your Mac to a port inside the container. `-p 6333:6333` means `localhost:6333` on your Mac reaches port `6333` in the container. |
-| **Volume (bind mount)** | Connects a folder on your Mac to a folder inside the container. Files the container writes there stay on your Mac even if the container is deleted. |
+| **Port mapping** | Connects a port on the host to a port inside the container. `-p 6333:6333` means `localhost:6333` on the host reaches port `6333` in the container. |
+| **Volume (bind mount)** | Connects a folder on the host to a folder inside the container. Files the container writes there stay on the host even if the container is deleted. |
 | **Detached mode** | `-d`: the container runs in the background and gives your terminal back. |
-| **Docker Desktop** | The Mac app that runs the Docker engine and gives you a UI to see and control images and containers. **It must be open** for any `docker` command to work. |
+| **Docker Desktop** | The desktop app (macOS, Windows, Linux) that runs the Docker engine and gives you a UI to see and control images and containers. **It must be open** for any `docker` command to work. |
 
 ---
 
 ## 3. The container this project uses
 
-The video (at 25:58) runs Qdrant with this command. Mac/Linux version:
+Qdrant is started with this command (macOS and Linux):
 
 ```bash
 docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
@@ -57,17 +57,17 @@ docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/stora
 |---|---|
 | `docker run` | Create a new container from an image and start it. If the image is not on your computer yet, it is pulled first. |
 | `-d` | Detached: run in the background. The command only prints the new container's ID (a long hash). |
-| `--name qdrantRagDb` | The container's name in Docker Desktop. Any name works; the video uses a similar one. Without it, Docker picks a random name. |
+| `--name qdrantRagDb` | The container's name in Docker Desktop. Any name works, but `start.sh` and `stop.sh` expect `qdrantRagDb`. Without it, Docker picks a random name. |
 | `-p 6333:6333` | Port mapping `host:container`. `6333` is Qdrant's standard HTTP port, and the Python client connects to `http://localhost:6333`. |
 | `-v "./qdrant_storage:/qdrant/storage"` | Volume `host_folder:container_folder`. Qdrant writes its data to `/qdrant/storage` inside the container; this maps it to the `qdrant_storage` folder in the project, so your vectors survive restarts and deletions of the container. |
 | `qdrant/qdrant` | The image to run (the latest official Qdrant release). |
 
-### Mac vs Windows
+### macOS and Linux vs Windows
 
-The video was recorded on Windows with PowerShell, where the volume is written as `"$(pwd)/qdrant_storage:/qdrant/storage"`. On Mac and Linux, use `./qdrant_storage` as above. If either form gives trouble, use the full absolute path, for example:
+On Windows with PowerShell, the volume is written as `"$(pwd)/qdrant_storage:/qdrant/storage"`. On macOS and Linux, use `./qdrant_storage` as above. If either form gives trouble, use the full absolute path, for example:
 
 ```bash
--v "/Users/<you>/Desktop/Projects/RAG-application/qdrant_storage:/qdrant/storage"
+-v "/srv/rag-application/qdrant_storage:/qdrant/storage"
 ```
 
 The storage folder does not need to be inside the project; it is only convenient.
@@ -113,7 +113,7 @@ From the project root:
 docker run -d --name qdrantRagDb -p 6333:6333 -v "./qdrant_storage:/qdrant/storage" qdrant/qdrant
 ```
 
-You get a long hash back and nothing else. The container now shows up in Docker Desktop → **Containers**, exactly as if you had created it with Method A. This is what the video does.
+You get a long hash back and nothing else. The container now shows up in Docker Desktop → **Containers**, exactly as if you had created it with Method A.
 
 ---
 
@@ -171,4 +171,3 @@ Don't run `docker run` a second time with the same name: it fails with `Conflict
 - Docker Desktop for Mac: https://docs.docker.com/desktop/setup/install/mac-install/
 - `docker run` reference: https://docs.docker.com/reference/cli/docker/container/run/
 - Qdrant quickstart with Docker: https://qdrant.tech/documentation/quickstart/
-- Reference video transcript, 25:06 to 28:05: [reference/transcription.md](../reference/transcription.md)

@@ -22,5 +22,5 @@ Commands: `uv run uvicorn rag_application.backend.main:app --reload` and `uv run
 - The start commands changed; old commands fail with a clear import error.
 
 ## Alternatives considered
-- Two separate packages or projects (backend and UI): cleaner for separate deployment, but more overhead than this prototype needs.
+- Two separate packages or projects (backend and UI): cleaner for separate deployment, but more overhead than a single-host deployment needs.
 - Keeping `frontend/` at the top level and adding it to `sys.path`: fragile and not testable.
