@@ -16,6 +16,10 @@ import tempfile
 from pathlib import Path
 
 from rag_application.config import (
+    BM25_AVG_LEN,
+    BM25_B,
+    BM25_K1,
+    BM25_LANGUAGE,
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     EMBED_DIM,
@@ -23,11 +27,15 @@ from rag_application.config import (
     EVAL_COLLECTION,
     EVAL_JUDGE_MODEL,
     EVAL_TOP_K,
+    HYBRID_PREFETCH,
     LLM_MAX_TOKENS,
     LLM_MODEL,
     LLM_TEMPERATURE,
     QDRANT_URL,
+    SEARCH_MODE,
+    SEARCH_MODES,
 )
+from rag_application.backend.sparse import ENCODER_VERSION
 from rag_application.evaluation import dataset, report, runner
 from rag_application.evaluation.judge import JUDGE_RUBRIC_VERSION
 
@@ -36,6 +44,7 @@ def run_eval(
     *,
     top_k: int = EVAL_TOP_K,
     judge_model: str | None = EVAL_JUDGE_MODEL,
+    search_mode: str = SEARCH_MODE,
     only: list[str] | None = None,
     collection: str = EVAL_COLLECTION,
     qdrant_url: str = QDRANT_URL,
@@ -61,7 +70,7 @@ def run_eval(
         with tempfile.TemporaryDirectory(prefix="rag-eval-") as tmp:
             pdfs = dataset.build_pdfs(corpus, Path(tmp))
             corpus_stats = runner.ingest_corpus(storage, pdfs)
-            results = runner.run(items, storage, pdfs, runner.RunOptions(top_k=top_k, judge_model=judge_model), progress)
+            results = runner.run(items, storage, pdfs, runner.RunOptions(top_k=top_k, judge_model=judge_model, search_mode=search_mode), progress)
     finally:
         if not keep_collection:
             storage.client.delete_collection(collection)
@@ -84,6 +93,9 @@ def run_eval(
             "llm_max_tokens": LLM_MAX_TOKENS,
             "chunk_size": CHUNK_SIZE,
             "chunk_overlap": CHUNK_OVERLAP,
+            "search_mode": search_mode,
+            "hybrid_prefetch": HYBRID_PREFETCH,
+            "bm25": {"encoder_version": ENCODER_VERSION, "k1": BM25_K1, "b": BM25_B, "avg_len": BM25_AVG_LEN, "language": BM25_LANGUAGE},
         },
     }
     return report.build_report(results, meta)
@@ -103,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run = sub.add_parser("run", help="run the golden set and write a report (paid)")
     p_run.add_argument("--top-k", type=int, default=EVAL_TOP_K)
     p_run.add_argument("--no-judge", action="store_true", help="skip the LLM-as-judge scores (cheaper)")
+    p_run.add_argument("--search-mode", choices=SEARCH_MODES, default=SEARCH_MODE, help="default: %(default)s (RAG_SEARCH_MODE)")
     p_run.add_argument("--judge-model", default=EVAL_JUDGE_MODEL)
     p_run.add_argument("--only", help="comma-separated item ids, e.g. msa-01,hx-02")
     p_run.add_argument("--collection", default=EVAL_COLLECTION)
@@ -151,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     rep = run_eval(
         top_k=args.top_k,
         judge_model=None if args.no_judge else args.judge_model,
+        search_mode=args.search_mode,
         only=only,
         collection=args.collection,
         keep_collection=args.keep_collection,

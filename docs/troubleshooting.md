@@ -35,9 +35,9 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 |---|---|---|
 | `Error loading ASGI app. Could not import module "rag_application.main"` | Old command from before the refactor. | Use `rag_application.backend.main:app`. |
 | `ModuleNotFoundError: main` | Used `main:app`. | Use the full module path above. |
-| `curl :8000/api/inngest` can't connect | uvicorn isn't running or crashed at import. | Read the traceback in Terminal 1. |
+| `curl :8010/api/inngest` can't connect | uvicorn isn't running or crashed at import. | Read the traceback in Terminal 1. |
 | `openai.OpenAIError: The api_key client option must be set` in a run's `embed-and-*` step | `OPENAI_API_KEY` missing. The OpenAI client is created at the first embedding, so uvicorn starts without the key and the error shows up in the Inngest run. | Add it to `.env` in the project root and restart uvicorn. |
-| `[Errno 48] Address already in use` | Another process uses port 8000. | Stop it (`lsof -i :8000`) or run uvicorn with `--port 8001` and change the Inngest `-u` URL. |
+| `[Errno 48] Address already in use` | Another process uses port 8010. | Stop it (`lsof -i :8010`) or run uvicorn with `--port 8011` and change the Inngest `-u` URL. |
 
 ---
 
@@ -45,7 +45,7 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| **Apps** shows `url_not_found` and 0 functions | Dev server started with `-u http://127.0.0.1:8000` (missing `/api/inngest`). | Restart it with `-u http://127.0.0.1:8000/api/inngest`. |
+| **Apps** shows `url_not_found` and 0 functions | Dev server started with `-u http://127.0.0.1:8010` (missing `/api/inngest`). | Restart it with `-u http://127.0.0.1:8010/api/inngest`. |
 | A new or renamed function doesn't appear | Not in the `serve(...)` list, or the app wasn't re-synced. | Add it to the list, then **Sync** the app or restart the dev server. |
 | Runs stay **Queued** | The backend is down. | Start uvicorn; queued runs start automatically. |
 | Step `load-and-chunk` fails with `FileNotFoundError` | `pdf_path` doesn't exist on the backend machine (often a relative path sent by hand). | Send an absolute path. |
@@ -64,6 +64,10 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `ResponseHandlingException` / connection refused on `localhost:6333` | The container isn't running. | `docker start qdrantRagDb`. |
+| Warning `collection 'docs' has no BM25 vectors: searching dense only` | The collection was created before hybrid search (0.4.0). Everything works, without the keyword half. | Re-index it once ([development.md § 6.5](development.md#65-re-index-the-collection)). |
+| Re-index stops with `point counts differ … Nothing was switched` | Something wrote to the collection during the copy (the backend was running). | Stop the backend (`./stop.sh`, then `docker start qdrantRagDb`) and run it again. The original collection is untouched. |
+| `Wrong input: Not existing vector name error: dense` | Code that names the `dense` vector on a collection from before 0.4.0. | Re-index the collection. |
+| A search by an exact code (contract number, part number) doesn't find the right chunk | `RAG_SEARCH_MODE=dense`, or a collection not yet re-indexed. | Check the mode in `.env` and the warning above. |
 | `Wrong input: Vector dimension error: expected dim: 3072, got 1536` | The embedding model doesn't match the collection. | Use `text-embedding-3-large`, or a new collection ([development.md § 6.3](development.md#63-change-the-embedding-model)). |
 | `Unable to parse UUID` | A point ID that isn't an integer or UUID. | Use `point_id(doc_id, i)` from `backend/vector_db.py`. |
 | `AttributeError: 'QdrantClient' object has no attribute 'search'` | Code written for an older `qdrant-client`, which had `search`. | Use `query_points(..., query=vector).points` ([qdrant.md § 3.7](technologies/qdrant.md#37-changes-from-earlier-qdrant-client-versions)). |
@@ -95,7 +99,7 @@ More detail on each technology: [Inngest](technologies/inngest.md) · [Qdrant](t
 | `SKIPPED … calls the real OpenAI API` | Paid tests run only on request. | `RUN_OPENAI_TESTS=1 uv run pytest -m openai`, with a real key in `.env`. |
 | `SKIPPED … paid evaluation suite` | The evaluation runs only on request. | `RUN_EVAL=1 uv run pytest -m eval`, or `uv run python -m rag_application.evaluation run` ([development.md § 7](development.md#7-evaluation)). |
 | `test_golden_set_is_consistent` fails | A snippet in `eval/golden_set.json` isn't on the page it names, or the corpus changed. | Run `uv run python -m rag_application.evaluation validate` and fix the item it names. |
-| The eval test fails with `dataset_fingerprint differs` | The corpus, golden set or judge changed since the baseline. | Record a new baseline ([development.md § 7.4](development.md#74-changing-the-golden-set-or-the-corpus)). |
+| The eval test fails with `dataset_fingerprint differs` | The corpus, golden set or judge changed since the baseline. | Record a new baseline ([development.md § 7.5](development.md#75-changing-the-golden-set-or-the-corpus)). |
 | `test_user_prompt_snapshot` fails | The prompt in `backend/answer.py` changed. | If the change is intended, update the expected string in the test. |
 | `test_point_id_known_value` fails | The point ID formula changed: documents already stored would get new IDs on re-ingestion. | Revert, or plan a migration (delete and re-ingest every document). |
 | Leftover `test_*` collections in the Qdrant dashboard | A test run was killed before its cleanup. | They are deleted at the start of the next run that reaches Qdrant; or delete them from the dashboard. |

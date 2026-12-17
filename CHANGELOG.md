@@ -5,11 +5,17 @@ All notable changes to this project are recorded here. The format follows [Keep 
 ## [Unreleased]
 
 ### Added
+- **Hybrid search** ([ADR-0016](docs/adr/0016-hybrid-search-bm25-rrf.md)): each chunk is stored with a BM25 sparse vector (`bm25`, IDF computed by Qdrant) next to its embedding (`dense`). Questions are searched both ways and the rankings are fused with Reciprocal Rank Fusion, in one Qdrant request that keeps the scope filter. `RAG_SEARCH_MODE` selects `hybrid` (default), `dense` or `sparse`. On the golden set, against the dense baseline: recall@1 0.396 → 0.500, MRR 0.682 → 0.758, nDCG@5 0.763 → 0.820, no regression ([docs/development.md § 7.4](docs/development.md#74-hybrid-search-against-the-baseline-040)).
+- `backend/sparse.py`: local BM25 encoder (English stop words, Snowball stemming, codes such as `MSA-2024-0117` kept whole); new dependency `snowballstemmer`.
+- `python -m rag_application.backend.reindex`: copies a collection into `<name>_vN` with the current schema, reusing the stored embeddings (no OpenAI calls), checks the point counts and points the alias `<name>` at it; the first time it saves a snapshot to `qdrant_backups/`.
+- Evaluation: `run --search-mode`; reports record the search mode and the BM25 settings.
 - **Offline evaluation** ([ADR-0015](docs/adr/0015-offline-evaluation-suite.md), [docs/development.md § 7](docs/development.md#7-evaluation)): package `rag_application.evaluation` with a CLI (`run`, `compare`, `check`, `validate`); a fictitious five-document corpus and a 60-question golden set in `eval/`; metrics for retrieval (recall@1, recall@k, MRR, nDCG by page), answers (faithfulness, relevance, correctness from an LLM judge), evidence location, refusals, latency and tokens; JSON reports in `eval/results/` (git-ignored) and the 0.3.0 baseline in `eval/baseline.json`.
 - Pytest marker `eval` (paid, enabled by `RUN_EVAL=1`); settings `RAG_EVAL_COLLECTION`, `RAG_EVAL_JUDGE_MODEL`, `EVAL_TOP_K`.
 - [docs/optimization-analysis.md](docs/optimization-analysis.md): what can be optimized (retrieval quality, ingestion, latency, cost, cloud and multi-tenant architecture, security, licensing) and how, with a prioritized plan.
 
 ### Changed
+- **Backend port 8000 → 8010**, so the app can run next to other projects that use 8000. `start.sh`, `stop.sh`, the UI's start hint and the docs use `--port 8010` and `-u http://127.0.0.1:8010/api/inngest`. If you start the backend by hand, add `--port 8010` to the uvicorn command.
+- **Collection schema:** new collections have two named vectors, `dense` and `bm25`. Collections from earlier versions keep working, searched dense only, until re-indexed. `QdrantStorage.upsert` computes the BM25 vector from the payload text; `QdrantStorage.search` takes `query_text` and `mode`.
 - `backend/answer.llm_request_body()` and `backend/vector_db.chunk_payload()` hold the LLM request and the chunk payload, previously written inline in the Inngest functions, so the evaluation uses exactly the same ones. Behaviour is unchanged.
 - Documentation describes the product as a SaaS whose current release is the single-tenant core; references to the external tutorial and its transcript (`docs/reference/transcription.md`, removed) are gone, and examples no longer use personal paths.
 

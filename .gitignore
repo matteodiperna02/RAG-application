@@ -13,6 +13,8 @@ __pycache__/
 
 # qdrant vector database 
 qdrant_storage/
+# snapshots downloaded by python -m rag_application.backend.reindex
+qdrant_backups/
 # PDFs uploaded through the UI
 uploads/
 
@@ -27,3 +29,6 @@ logs/
 # evaluation reports (the reviewed baseline is eval/baseline.json, committed)
 eval/results/*
 !eval/results/.gitkeep
+
+#excluded todo file 
+TODO.md

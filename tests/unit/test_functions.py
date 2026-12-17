@@ -38,8 +38,8 @@ class FakeStorage:
         FakeStorage.calls.append(("delete", query_filter))
         return FakeStorage.delete_result
 
-    def search(self, query_vector, top_k, query_filter=None):
-        FakeStorage.searches.append((query_vector, top_k, query_filter))
+    def search(self, query_vector, top_k, query_filter=None, query_text=None, mode=None):
+        FakeStorage.searches.append((query_vector, top_k, query_filter, query_text))
         return FakeStorage.search_result
 
     def list_documents(self):
@@ -232,6 +232,7 @@ def test_query_search_step_uses_top_k(client, storage, fake_openai):
     assert res.status is mocked.Status.COMPLETED, res.error
     assert storage.searches[0][1] == 3  # top_k is converted to int
     assert fake_openai.embeddings.calls[0]["input"] == ["What is a tree?"]
+    assert storage.searches[0][3] == "What is a tree?"  # the question text, for the BM25 half of hybrid search
 
 
 def test_query_default_top_k(client, storage, fake_openai):

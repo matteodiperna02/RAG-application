@@ -100,7 +100,7 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
     def _search(question: str, top_k: int = DEFAULT_TOP_K):
         query_vec = embed_texts([question])[0]
         store = QdrantStorage()
-        found = store.search(query_vec, top_k, scope_filter(doc_ids, legacy_sources))
+        found = store.search(query_vec, top_k, scope_filter(doc_ids, legacy_sources), query_text=question)
         return RAGSearchResult(contexts=found["contexts"], sources=found["sources"], citations=found["citations"])
 
     # LLM prompt construction

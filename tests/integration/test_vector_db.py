@@ -7,12 +7,13 @@ import uuid
 
 import pytest
 from qdrant_client.http.exceptions import UnexpectedResponse
-from qdrant_client.models import Distance
+from qdrant_client.models import Distance, Modifier
 
 from rag_application.backend.custom_types import RAGSearchResult
 from rag_application.backend import vector_db
 from rag_application.backend.vector_db import INDEXED_FIELDS, QdrantStorage, point_id, scope_filter, stale_points_filter
 from conftest import TEST_COLLECTION_PREFIX
+from rag_application.config import DENSE_VECTOR, SPARSE_VECTOR
 
 pytestmark = pytest.mark.integration
 
@@ -49,10 +50,12 @@ def count(storage):
     return storage.client.count(storage.collection, exact=True).count
 
 
-def test_creates_collection_with_dim_and_cosine(storage):
-    params = storage.client.get_collection(storage.collection).config.params.vectors
-    assert params.size == 4
-    assert params.distance == Distance.COSINE
+def test_creates_hybrid_collection_with_dense_cosine_and_bm25_idf(storage):
+    params = storage.client.get_collection(storage.collection).config.params
+    assert params.vectors[DENSE_VECTOR].size == 4
+    assert params.vectors[DENSE_VECTOR].distance == Distance.COSINE
+    assert params.sparse_vectors[SPARSE_VECTOR].modifier == Modifier.IDF
+    assert storage.hybrid is True
 
 
 def test_existing_collection_is_reused(storage, qdrant_url):
@@ -257,3 +260,99 @@ def test_scoped_search_fills_top_k_from_selected_documents(storage):
     )
     found = storage.search(E1, top_k=3, query_filter=scope_filter(doc_ids=[DOC_B]))
     assert [c["doc_id"] for c in found["citations"]] == [DOC_B] * 3
+
+
+# --- Hybrid search (ADR-0016) -----------------------------------------------------------------
+def fill_keywords(storage):
+    """a.pdf is closest by meaning (E1); b.pdf has the exact contract code but a distant vector."""
+    storage.upsert(
+        [point_id("a.pdf", 0), point_id("b.pdf", 0), point_id("c.pdf", 0)],
+        [E1, E2, MIX],
+        [
+            payload("a.pdf", 1, "annual subscription fee and payment terms"),
+            payload("b.pdf", 1, "contract MSA-2024-0117 renewal notice"),
+            payload("c.pdf", 1, "warranty months and repairs"),
+        ],
+    )
+
+
+def sources(found):
+    return [c["source"] for c in found["citations"]]
+
+
+def test_upsert_stores_bm25_vector_from_text(storage):
+    fill_keywords(storage)
+    (point,) = storage.client.retrieve(storage.collection, [point_id("b.pdf", 0)], with_vectors=True)
+    assert set(point.vector) == {DENSE_VECTOR, SPARSE_VECTOR}
+    assert len(point.vector[SPARSE_VECTOR].indices) > 0
+
+
+def test_dense_search_misses_the_exact_code(storage):
+    fill_keywords(storage)
+    found = storage.search(E1, top_k=2, query_text="MSA-2024-0117", mode="dense")
+    assert sources(found) == ["a.pdf", "c.pdf"]
+
+
+def test_sparse_search_finds_the_exact_code(storage):
+    fill_keywords(storage)
+    assert sources(storage.search(E1, top_k=1, query_text="MSA-2024-0117", mode="sparse")) == ["b.pdf"]
+
+
+def test_hybrid_search_fuses_both(storage):
+    fill_keywords(storage)
+    found = storage.search(E1, top_k=2, query_text="MSA-2024-0117", mode="hybrid")
+    assert set(sources(found)) == {"a.pdf", "b.pdf"}  # best by meaning + exact code; c.pdf drops out
+
+
+def test_hybrid_is_the_default_mode(storage):
+    fill_keywords(storage)
+    assert set(sources(storage.search(E1, top_k=2, query_text="MSA-2024-0117"))) == {"a.pdf", "b.pdf"}
+
+
+def test_hybrid_search_respects_the_scope_filter(storage):
+    fill_keywords(storage)
+    only_a_and_c = vector_db.Filter(must_not=[vector_db.FieldCondition(key="source", match=vector_db.MatchValue(value="b.pdf"))])
+    found = storage.search(E1, top_k=3, query_filter=only_a_and_c, query_text="MSA-2024-0117", mode="hybrid")
+    assert "b.pdf" not in sources(found)
+
+
+def test_search_without_text_or_with_only_stop_words_is_dense(storage):
+    assert storage.effective_mode("hybrid", None) == "dense"
+    assert storage.effective_mode("hybrid", "what is the") == "dense"
+    assert storage.effective_mode("sparse", "warranty") == "sparse"
+    fill_keywords(storage)
+    assert sources(storage.search(E1, top_k=1, query_text="what is the")) == ["a.pdf"]
+
+
+def test_unknown_search_mode_is_rejected(storage):
+    with pytest.raises(ValueError, match="search mode"):
+        storage.search(E1, top_k=1, query_text="fee", mode="fuzzy")
+
+
+@pytest.fixture
+def legacy_storage(qdrant_url):
+    """A collection with the schema from before hybrid search: one unnamed dense vector."""
+    name = f"{TEST_COLLECTION_PREFIX}{uuid.uuid4().hex[:12]}"
+    from qdrant_client import QdrantClient
+    from qdrant_client.models import VectorParams
+
+    c = QdrantClient(url=qdrant_url)
+    c.create_collection(name, vectors_config=VectorParams(size=4, distance=Distance.COSINE))
+    c.close()
+    s = QdrantStorage(url=qdrant_url, collection=name, dim=4)
+    try:
+        yield s
+    finally:
+        s.client.delete_collection(name)
+        s.client.close()
+
+
+def test_legacy_collection_keeps_working_dense_only(legacy_storage, caplog):
+    assert legacy_storage.hybrid is False
+    fill_keywords(legacy_storage)
+    with caplog.at_level("WARNING"):
+        found = legacy_storage.search(E1, top_k=2, query_text="MSA-2024-0117", mode="hybrid")
+    assert sources(found) == ["a.pdf", "c.pdf"]
+    assert "Re-index it" in caplog.text
+    (point,) = legacy_storage.client.retrieve(legacy_storage.collection, [point_id("a.pdf", 0)], with_vectors=True)
+    assert point.vector == E1  # stored as before: one unnamed vector

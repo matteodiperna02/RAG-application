@@ -46,7 +46,7 @@ The LLM cannot read every PDF for every question: it would be slow, expensive an
 
 ## 3. The code, line by line
 
-The class lives in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py). This is the core of the file, written for the installed `qdrant-client` 1.20, with page-aware citations and defaults read from `config.py`. The parts added for document identity (payload indexes, `count`, `delete`, `point_id`, `stale_points_filter`, and `doc_id` in the citations) are explained in § 3.8:
+The class lives in [src/rag_application/backend/vector_db.py](../../src/rag_application/backend/vector_db.py). This is the core of the file, written for the installed `qdrant-client` 1.20, with page-aware citations and defaults read from `config.py`. The parts added for document identity (payload indexes, `count`, `delete`, `point_id`, `stale_points_filter`, and `doc_id` in the citations) are explained in § 3.8, and hybrid search with re-indexing in § 3.10 and § 3.11:
 
 ```python
 from qdrant_client import QdrantClient
@@ -153,6 +153,8 @@ If the container is not running, nothing fails on these two lines: the first req
 
 ### 3.4 The constructor: creating the collection
 
+> **Since hybrid search** (the collection has two named vectors, `dense` and `bm25`): see § 3.10. The code below is the dense-only version, kept because it explains the basics.
+
 ```python
     if not self.client.collection_exists(self.collection):
         self.client.create_collection(
@@ -173,6 +175,8 @@ If the container is not running, nothing fails on these two lines: the first req
 The size and distance cannot be changed afterwards. To change them, delete the collection (from the dashboard) and let the constructor create it again.
 
 ### 3.5 `upsert`: storing chunks
+
+> **Since hybrid search** (each point also gets a BM25 vector computed from its text): see § 3.10. The code below is the dense-only version, kept because it explains the basics.
 
 ```python
 def upsert(self, ids, vectors, payloads):
@@ -206,6 +210,8 @@ for i in range(len(ids)):            # i = 0, 1, 2, ... one per chunk
 - The method returns nothing. Qdrant raises an error if a vector has the wrong size or an ID is invalid.
 
 ### 3.6 `search`: finding relevant chunks
+
+> **Since hybrid search** (the search combines dense and BM25 results with RRF): see § 3.10. The code below is the dense-only version, kept because it explains the basics.
 
 ```python
 def search(self, query_vector, top_k: int = 5):
@@ -380,18 +386,70 @@ Filter(should=[
 
 With no documents given, `scope_filter` returns `None`: no filter.
 
+### 3.10 Hybrid search: dense + BM25, fused with RRF
+
+Since [ADR-0016](../adr/0016-hybrid-search-bm25-rrf.md) every point has two **named vectors**:
+
+| Vector | Type | What it captures |
+|---|---|---|
+| `dense` | 3072 floats, cosine | Meaning: "notice period" matches "written notice of non-renewal" |
+| `bm25` | sparse: `{indices, values}`, only the words present | Exact words and codes: "MSA-2024-0117", "E04", "HXP-20" |
+
+A **sparse vector** lists only its non-zero entries: one index per word of the chunk (a 32-bit hash of the word) and its weight. `backend/sparse.py` computes it locally, with no API call: lowercase, English stop words removed, words stemmed ("invoiced" → "invoic"), and codes made of several parts also kept whole. The weight is the term-frequency part of BM25, and the collection is created with `modifier=IDF`, so Qdrant multiplies each query word by its inverse document frequency, computed on the stored points. Rare words weigh more, and the weights stay right as documents are added.
+
+```python
+client.create_collection(
+    collection_name=name,
+    vectors_config={"dense": VectorParams(size=3072, distance=Distance.COSINE)},
+    sparse_vectors_config={"bm25": SparseVectorParams(modifier=Modifier.IDF)},
+)
+```
+
+`upsert` adds the BM25 vector from `payload["text"]`, so callers pass the same arguments as before. `search` runs both searches in one request and fuses them with **Reciprocal Rank Fusion**: each point gets `1 / (k + rank)` from each list it appears in, and the sums are sorted. RRF uses only ranks, so the two very different scores (cosine and BM25) need no calibration.
+
+```python
+client.query_points(
+    collection_name=name,
+    prefetch=[
+        Prefetch(query=question_vector, using="dense", limit=50, filter=scope),
+        Prefetch(query=encode_query(question), using="bm25", limit=50, filter=scope),
+    ],
+    query=FusionQuery(fusion=Fusion.RRF),
+    query_filter=scope,
+    limit=top_k,
+    with_payload=True,
+)
+```
+
+`RAG_SEARCH_MODE` (`hybrid`, `dense`, `sparse`) or `search(..., mode=...)` selects the search. It falls back to dense when there's no question text, when the question has only stop words, or when the collection was created before hybrid search (with a warning in the log).
+
+### 3.11 Aliases and re-indexing
+
+An **alias** is a second name for a collection. Reads and writes through the alias go to the collection it points to, and the alias can be moved to another collection in one atomic call. The app always uses `docs`; after a re-index, `docs` is an alias of `docs_v2`, then `docs_v3`, and so on:
+
+```bash
+uv run python -m rag_application.backend.reindex --dry-run   # docs: collection, dense only (created before hybrid search), 120 points
+uv run python -m rag_application.backend.reindex             # docs: alias of docs_v2, hybrid (dense + BM25), 120 points
+```
+
+The tool copies every point with its stored dense vector (no OpenAI call) and a BM25 vector recomputed from the text, checks the counts, then moves the alias. Details, backup and restore: [development.md § 6.5](../development.md#65-re-index-the-collection). Two behaviours to know when working with aliases by hand:
+
+- `delete_collection("docs")` on an alias **does nothing** (and raises no error). Delete the collection it points to (`docs_v2`), which also removes the alias.
+- A name can't be both: `create_collection("docs")` fails while `docs` is an alias.
+
 ---
 
 ## 4. How the pieces talk to each other
 
 ```
- Inngest function (uvicorn :8000)                         Docker container qdrantRagDb
+ Inngest function (uvicorn :8010)                         Docker container qdrantRagDb
                                                           Qdrant server (:6333)
  ingest:  chunks -> OpenAI embeddings
-          QdrantStorage.upsert(ids, vectors, payloads) ----> collection "docs"
+          QdrantStorage.upsert(ids, vectors, payloads) ----> collection "docs" (+ BM25 from each text)
                                                              written to ./qdrant_storage
  query:   question -> OpenAI embedding
-          QdrantStorage.search(vector, top_k=5) ----------->  nearest 5 points
+          QdrantStorage.search(vector, top_k=5,              dense + BM25 searches,
+                               query_text=question) ------>  fused with RRF: best 5 points
           <------- {contexts, sources, citations} ----------
           numbered citations -> gpt-4o-mini prompt -> answer + quotes + sources
 ```
@@ -418,7 +476,7 @@ The test uses a separate collection, `docs_test`, so it doesn't mix with your re
 | Check | Expected result |
 |---|---|
 | Output of the command above | `{'contexts': ['hello'], 'sources': ['test.pdf'], 'citations': [{'doc_id': None, 'source': 'test.pdf', 'page': 1, 'text': 'hello'}]}` (`doc_id` is `None` because the test payload has none) |
-| http://localhost:6333/dashboard → **Collections** | `docs_test` listed, with 1 point, vector size 3072, distance Cosine |
+| http://localhost:6333/dashboard → **Collections** | `docs_test` listed, with 1 point, vectors `dense` (3072, Cosine) and `bm25` (sparse) |
 | `ls qdrant_storage/collections` | A `docs_test` folder (and `docs`, once a PDF is ingested) |
 
 To remove the test data, delete the `docs_test` collection from the dashboard.
@@ -437,7 +495,7 @@ See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specif
 ## 6. How the rest of the app uses it
 
 - **`rag/ingest_pdf`** calls `QdrantStorage().delete(stale_points_filter(...))` once in its `delete-old` step, then `QdrantStorage().upsert(...)` in each `embed-and-upsert-N` step (100 points per call), after `data_loader.py` has chunked and embedded the PDF.
-- **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k, scope_filter(doc_ids, legacy_sources))` in its `embed-and-search` step; the citations go into the `gpt-4o-mini` prompt. With no documents selected in particular, the filter is `None` and the whole collection is searched.
+- **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k, scope_filter(doc_ids, legacy_sources), query_text=question)` in its `embed-and-search` step (hybrid search, § 3.10); the citations go into the `gpt-4o-mini` prompt. With no documents selected in particular, the filter is `None` and the whole collection is searched.
 - **`rag/list_documents`** calls `QdrantStorage().list_documents()` for the UI's library (§ 3.9).
 - **Production:** deploy Qdrant (the same Docker image on a server, or Qdrant Cloud) and set `QDRANT_URL`. An API key isn't supported yet: it would be one more argument to `QdrantClient`.
 
@@ -448,3 +506,7 @@ See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specif
 - Qdrant documentation: https://qdrant.tech/documentation/
 - Python client: https://python-client.qdrant.tech/
 - Query API (`query_points`): https://qdrant.tech/documentation/concepts/search/
+- Hybrid queries (prefetch, RRF): https://qdrant.tech/documentation/concepts/hybrid-queries/
+- Sparse vectors and IDF: https://qdrant.tech/documentation/concepts/vectors/#sparse-vectors
+- Collection aliases: https://qdrant.tech/documentation/concepts/collections/#collection-aliases
+- Snapshots: https://qdrant.tech/documentation/concepts/snapshots/

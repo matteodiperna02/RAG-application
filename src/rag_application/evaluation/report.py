@@ -173,7 +173,8 @@ def format_summary(report: dict) -> str:
     meta, flat = report["meta"], flatten(report["summary"])
     lines = [
         f"Eval {meta['timestamp']}  git {meta['git']['sha']}{' (dirty)' if meta['git'].get('dirty') else ''}  "
-        f"top_k={meta['top_k']}  llm={meta['config']['llm_model']}  judge={meta['judge_model'] or 'off'}",
+        f"top_k={meta['top_k']}  search={meta['config'].get('search_mode', 'dense')}  "
+        f"llm={meta['config']['llm_model']}  judge={meta['judge_model'] or 'off'}",
         "",
     ]
     width = max(len(k) for k in flat)

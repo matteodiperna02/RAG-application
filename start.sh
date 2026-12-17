@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts everything the RAG application needs (README § 7), in order:
 #   0. Qdrant (Docker container qdrantRagDb, port 6333)
-#   1. FastAPI backend (uvicorn, port 8000)
+#   1. FastAPI backend (uvicorn, port 8010)
 #   2. Inngest dev server (port 8288)
 #   3. Streamlit UI (port 8501), then opens it in the browser
 #
@@ -17,7 +17,7 @@ cd "$ROOT"
 
 QDRANT_CONTAINER="qdrantRagDb"
 QDRANT_URL="http://localhost:6333"
-BACKEND_URL="http://127.0.0.1:8000/api/inngest"
+BACKEND_URL="http://127.0.0.1:8010/api/inngest"
 INNGEST_URL="http://127.0.0.1:8288"
 UI_URL="http://localhost:8501"
 LOG_DIR="$ROOT/logs"
@@ -113,10 +113,10 @@ if [ ! -d .venv ]; then
 fi
 ok "Python environment ready"
 
-for port in 8000 8288 8501; do
+for port in 8010 8288 8501; do
   port_in_use "$port" && die "Port $port is already in use (another instance running?). Check with: lsof -iTCP:$port -sTCP:LISTEN"
 done
-ok "Ports 8000, 8288, 8501 free"
+ok "Ports 8010, 8288, 8501 free"
 
 mkdir -p "$LOG_DIR" qdrant_storage
 echo $$ > "$PID_FILE"
@@ -148,8 +148,8 @@ fi
 wait_for "$QDRANT_URL" "Qdrant" 30
 
 # --- 1. FastAPI backend ------------------------------------------------------
-step "Starting FastAPI backend (port 8000)"
-start_bg "Backend" uv run uvicorn rag_application.backend.main:app --reload
+step "Starting FastAPI backend (port 8010)"
+start_bg "Backend" uv run uvicorn rag_application.backend.main:app --reload --port 8010
 wait_for "$BACKEND_URL" "Backend" 60 "${PIDS[${#PIDS[@]}-1]}"
 
 # --- 2. Inngest dev server ---------------------------------------------------

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Stops the services started by ./start.sh: backend (8000), Inngest dev server
+# Stops the services started by ./start.sh: backend (8010), Inngest dev server
 # (8288), Streamlit UI (8501) and the Qdrant container (qdrantRagDb).
 #
 # Usage (from the project root):   ./stop.sh
 #
 # 1. If ./start.sh is running, it is asked to stop (same as Ctrl+C in its
 #    terminal): it stops its services, and Qdrant if it started it.
-# 2. Anything of this project still listening on ports 8000, 8288 or 8501
+# 2. Anything of this project still listening on ports 8010, 8288 or 8501
 #    (for example a service started by hand, or left over after start.sh was
 #    killed) is stopped too. Processes of other programs on those ports are
 #    left alone.
@@ -62,8 +62,8 @@ else
 fi
 
 # --- 2. Anything of this project still on the service ports ------------------
-step "Checking ports 8000, 8288, 8501"
-for entry in "8000:Backend:uvicorn|rag_application" "8288:Inngest:inngest" "8501:UI:streamlit"; do
+step "Checking ports 8010, 8288, 8501"
+for entry in "8010:Backend:uvicorn|rag_application" "8288:Inngest:inngest" "8501:UI:streamlit"; do
   port="${entry%%:*}"; rest="${entry#*:}"; name="${rest%%:*}"; pattern="${rest#*:}"
   pids="$(lsof -nP -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | sort -u)"
   if [ -z "$pids" ]; then

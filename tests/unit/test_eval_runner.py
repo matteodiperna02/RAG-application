@@ -50,7 +50,13 @@ class FakeStorage:
         self.passages = passages  # [(source, page, text)]
         self.upserts = []
 
-    def search(self, vector, top_k, query_filter=None):
+    hybrid = True
+
+    def effective_mode(self, mode=None, query_text=None):
+        return mode or "hybrid"
+
+    def search(self, vector, top_k, query_filter=None, query_text=None, mode=None):
+        self.last_search = {"query_text": query_text, "mode": mode}
         hits = self.passages[:top_k]
         return {
             "contexts": [t for _, _, t in hits],
@@ -104,6 +110,9 @@ def test_run_scores_retrieval_answers_and_refusals(fake_client, pdfs):
     assert by_id["f-1"]["judgement"]["correctness"] == 4
     assert by_id["u-1"]["refused"] is True and by_id["u-1"]["judgement"] is None
     assert "recall_at_k" not in by_id["u-1"]
+
+    assert storage.last_search["query_text"] == ITEMS[-1].question and storage.last_search["mode"] == "hybrid"
+    assert by_id["f-1"]["search_mode"] == "hybrid"
 
     # the answer request is the product's own: same model and schema as `llm-answer`
     answer_calls = [c for c in fake_client.chat.completions.calls if c["response_format"] is ANSWER_FORMAT]

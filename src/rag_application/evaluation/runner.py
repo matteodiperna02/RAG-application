@@ -13,7 +13,7 @@ from rag_application.backend import data_loader
 from rag_application.backend.answer import attach_quotes, llm_request_body, parse_answer
 from rag_application.backend.custom_types import RAGCitation
 from rag_application.backend.vector_db import QdrantStorage, chunk_payload, point_id
-from rag_application.config import EMBED_DIM, LLM_MODEL, QDRANT_URL
+from rag_application.config import EMBED_DIM, LLM_MODEL, QDRANT_URL, SEARCH_MODE
 from rag_application.evaluation import judge as judge_module
 from rag_application.evaluation import metrics
 from rag_application.evaluation.dataset import GoldenItem
@@ -24,6 +24,7 @@ from rag_application.ui.evidence import find_evidence
 class RunOptions:
     top_k: int
     judge_model: str | None  # None: no LLM-as-judge (answer quality scores are left empty)
+    search_mode: str = SEARCH_MODE  # hybrid, dense or sparse (QdrantStorage.search)
 
 
 def fresh_storage(collection: str, url: str = QDRANT_URL) -> QdrantStorage:
@@ -73,7 +74,9 @@ def evaluate_item(item: GoldenItem, storage: QdrantStorage, pdfs: dict[str, Path
     try:
         # embed-and-search, as in rag_query_pdf_ai
         t0 = time.perf_counter()
-        found = storage.search(data_loader.embed_texts([item.question])[0], options.top_k)
+        found = storage.search(
+            data_loader.embed_texts([item.question])[0], options.top_k, query_text=item.question, mode=options.search_mode
+        )
         citations = [RAGCitation(**c) for c in found["citations"]]
         t1 = time.perf_counter()
 
@@ -87,6 +90,7 @@ def evaluate_item(item: GoldenItem, storage: QdrantStorage, pdfs: dict[str, Path
         quotes, located = _locate_quotes(citations, pdfs)
         refused = quotes == 0  # the prompt asks for empty evidence when the passages lack the answer
         result.update(
+            search_mode=storage.effective_mode(options.search_mode, item.question),
             retrieved=[{"source": s, "page": p} for s, p in retrieved],
             answer=answer,
             refused=refused,
