@@ -37,5 +37,10 @@ QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "docs")  # env
 # --- Retrieval ------------------------------------------------------------------
 DEFAULT_TOP_K = 5
 
+# --- Evaluation (docs/development.md § 7) -------------------------------------------
+EVAL_COLLECTION = os.getenv("RAG_EVAL_COLLECTION", "eval_corpus")  # env; recreated on every eval run
+EVAL_JUDGE_MODEL = os.getenv("RAG_EVAL_JUDGE_MODEL", "gpt-4o")  # env; grades answers, never answers
+EVAL_TOP_K = DEFAULT_TOP_K  # passages per question in an eval run, unless --top-k is given
+
 # --- UI -------------------------------------------------------------------------
 UPLOADS_DIR = Path(os.getenv("RAG_UPLOADS_DIR", "uploads")).resolve()  # env; relative to the working directory

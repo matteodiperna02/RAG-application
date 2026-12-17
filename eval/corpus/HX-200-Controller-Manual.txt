@@ -1,0 +1,50 @@
+HX-200 HUMIDITY CONTROLLER
+Installation and Operation Manual, revision 3.2
+
+1. Safety
+Read this manual before installing the HX-200. Installation must be carried out by a qualified electrician. Disconnect the power supply before opening the enclosure. The controller is designed for indoor use only, at an ambient temperature between 0 and 50 degrees Celsius and a relative humidity below 95%, non-condensing.
+
+2. Technical specifications
+Supply voltage: 24 V AC or DC, plus or minus 10%.
+Power consumption: 4.5 W maximum.
+Measuring range: 0 to 100% relative humidity.
+Accuracy: plus or minus 2% between 10 and 90% relative humidity, plus or minus 3% outside that range.
+Outputs: two relays, 5 A at 250 V AC each, and one analogue output, 0 to 10 V.
+Communication: Modbus RTU over RS-485, default address 17, default speed 19200 baud.
+Enclosure protection: IP54.
+Dimensions: 120 x 80 x 45 mm. Weight: 310 g.
+
+3. Mounting
+Mount the controller on a vertical wall or a 35 mm DIN rail, at least 1.5 m above the floor and away from direct sunlight, heating vents and doors. The humidity sensor probe must hang freely; do not bend the probe cable with a radius smaller than 30 mm.
+--- page break ---
+4. Wiring
+Terminals 1 and 2: power supply, 24 V.
+Terminals 3, 4 and 5: relay 1 (humidifier), common, normally open and normally closed contacts.
+Terminals 6, 7 and 8: relay 2 (dehumidifier or alarm), same layout as relay 1.
+Terminals 9 and 10: analogue output, 0 to 10 V, maximum load 2 mA.
+Terminals 11 and 12: RS-485 bus, A and B. Terminate the last device on the bus with a 120 ohm resistor.
+Use shielded twisted-pair cable for the RS-485 bus, with a maximum length of 1000 m.
+
+5. First start-up
+At first power-up the display shows the firmware version for 3 seconds, then the measured humidity. The default set point is 50% relative humidity with a hysteresis of 3%. Relay 1 switches on when the humidity falls below the set point minus the hysteresis, and switches off when it reaches the set point.
+To change the set point, hold the SET button for 2 seconds, adjust the value with the arrow buttons and press SET again to confirm. The installer menu is protected by the code 0420.
+--- page break ---
+6. Error codes
+E01: probe not connected. Check the probe cable and its connector.
+E04: humidity reading out of range for more than 10 minutes. The probe may be wet or damaged; dry it or replace it.
+E09: internal memory error. Restore the factory settings; if the error persists, return the unit for repair.
+E12: Modbus communication timeout. Check the bus wiring, the device address and the termination resistor.
+E17: supply voltage below 20 V. Check the power supply and the cable section.
+When an error is active, relay 2 switches to alarm mode if it is configured as an alarm output, and the display flashes the error code.
+
+7. Restoring factory settings
+Switch off the controller. Hold the SET and DOWN buttons together while switching it on again, and keep them pressed for 5 seconds until the display shows "rSt". All settings, including the Modbus address, return to their default values.
+--- page break ---
+8. Maintenance
+Clean the enclosure with a dry cloth; do not use solvents. Check the calibration of the humidity probe every 12 months with a reference hygrometer. Replace the probe every 5 years, or earlier in dusty or chemically aggressive environments. The replacement probe has the part number HXP-20.
+
+9. Warranty
+The HX-200 is covered by a warranty of 24 months from the date of purchase. The warranty does not cover damage caused by incorrect wiring, overvoltage, or use outside the conditions stated in section 1. To request a repair under warranty, contact your distributor with the serial number printed on the label inside the front cover.
+
+10. Disposal
+At the end of its life, the controller must be disposed of as electronic waste, separately from household waste, in accordance with local regulations.

@@ -40,6 +40,7 @@ addopts = "-ra --strict-markers --disable-socket --allow-unix-socket"
 markers = [
     "integration: needs a running Qdrant on QDRANT_TEST_URL (default http://localhost:6333); skipped if unreachable",
     "openai: calls the real OpenAI API (costs money); deselected unless RUN_OPENAI_TESTS=1",
+    "eval: the evaluation suite on the golden set (real OpenAI API and Qdrant, costs money); deselected unless RUN_EVAL=1",
 ]
 filterwarnings = [
     "error::DeprecationWarning:rag_application.*",

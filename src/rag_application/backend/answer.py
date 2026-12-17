@@ -7,6 +7,7 @@ Pure functions: no Inngest, no OpenAI, no Qdrant, so they can be unit tested
 import json
 
 from rag_application.backend.custom_types import RAGCitation
+from rag_application.config import LLM_MAX_TOKENS, LLM_TEMPERATURE
 
 # Structured answer: the text plus the exact sentences it relies on, used by the UI to highlight evidence
 ANSWER_FORMAT = {
@@ -61,6 +62,22 @@ def build_user_prompt(question: str, citations: list[RAGCitation]) -> str:
         "copied word for word from that passage (one or two full sentences, no ellipses, no paraphrasing). "
         "If the passages don't contain the answer, say so and leave `evidence` empty."
     )
+
+
+def llm_request_body(question: str, citations: list[RAGCitation]) -> dict:
+    """The chat completion request for a question, without the model name.
+
+    Shared by the query function (`step.ai.infer`) and the evaluation suite, so both send the same request.
+    """
+    return {
+        "max_tokens": LLM_MAX_TOKENS,
+        "temperature": LLM_TEMPERATURE,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_user_prompt(question, citations)},
+        ],
+        "response_format": ANSWER_FORMAT,
+    }
 
 
 def parse_answer(content: str) -> tuple[str, list]:

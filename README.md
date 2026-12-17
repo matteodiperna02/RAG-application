@@ -40,7 +40,8 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 | **Document library** | The sidebar lists every stored document, from all sessions. Click one to read it; uncheck documents to leave them out of your questions. |
 | **Document identity** | A document is identified by the hash of its bytes, not its name. Re-uploading the same file never duplicates it, and a new version leaves no stale chunks behind. With **Replace documents with the same name** on, a new file replaces the stored one with that name; off, both are kept and listed apart. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
-| **Automated tests** | `uv run pytest` runs about 235 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
+| **Automated tests** | `uv run pytest` runs about 300 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
+| **Quality evaluation** | `uv run python -m rag_application.evaluation run` measures retrieval (recall, MRR, nDCG), answers (faithfulness, relevance, correctness, judged by an LLM), evidence and refusals on a 60-question golden set, and compares them with a committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation)). |
 
 ---
 
@@ -106,14 +107,16 @@ RAG-application/
 │   │   ├── data_loader.py          #     PDF → chunks with page numbers; OpenAI embeddings
 │   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, search; point IDs
 │   │   └── custom_types.py         #     Pydantic models passed between steps
-│   └── ui/                         #   Client side, run by Streamlit
-│       ├── app.py                  #     Sidebar (upload, library), chat, source preview panel
-│       ├── rag_client.py           #     Sends Inngest events and polls run results
-│       ├── evidence.py             #     Finds and highlights quotes in a PDF (PyMuPDF)
-│       ├── library.py              #     Stored documents: labels, which ones a question is about
-│       ├── sources.py              #     Maps a source to its PDF; groups citations by document
-│       └── uploads.py              #     Saves uploads as uploads/<doc_id>/<file name>
-├── tests/                          # pytest suite: unit/, integration/, smoke/, e2e/ (see docs/development.md § 4)
+│   ├── ui/                         #   Client side, run by Streamlit
+│   │   ├── app.py                  #     Sidebar (upload, library), chat, source preview panel
+│   │   ├── rag_client.py           #     Sends Inngest events and polls run results
+│   │   ├── evidence.py             #     Finds and highlights quotes in a PDF (PyMuPDF)
+│   │   ├── library.py              #     Stored documents: labels, which ones a question is about
+│   │   ├── sources.py              #     Maps a source to its PDF; groups citations by document
+│   │   └── uploads.py              #     Saves uploads as uploads/<doc_id>/<file name>
+│   └── evaluation/                 #   Offline quality evaluation (CLI: python -m rag_application.evaluation)
+├── tests/                          # pytest suite: unit/, integration/, smoke/, e2e/, eval/ (see docs/development.md § 4)
+├── eval/                           # Evaluation corpus, golden set, baseline.json; results/ (git-ignored)
 ├── .streamlit/config.toml          # Streamlit settings (50 MB upload limit, theme, no telemetry)
 ├── docs/                           # Project documentation (see docs/README.md)
 │   └── images/demo/                #   Demo screenshots

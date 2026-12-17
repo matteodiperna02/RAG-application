@@ -46,6 +46,8 @@ Two findings need attention before any public launch, whatever else is chosen:
 
 ## 2. Measure first: retrieval and answer evaluation
 
+> **Status: implemented** on 2026-12-17 ([ADR-0015](adr/0015-offline-evaluation-suite.md), how to use it: [development.md § 7](development.md#7-evaluation)). Baseline of 0.3.0: recall@1 0.396, MRR 0.682, nDCG@5 0.763, recall@5 1.000; faithfulness, relevance and correctness 1.000; evidence located 1.000; correct refusals 1.000, false refusals 0.000. Ranking is the weak point. Recall@5 and the answer scores are saturated on the current golden set (60 questions, 19 chunks), so the set has to grow before chunking changes (§ 3.3) can be measured.
+
 **Problem.** There is no measurement of retrieval or answer quality. Every change in § 3 (chunk size, hybrid search, reranking, embedding dimensions, quantization) can improve one kind of question and degrade another. Without numbers, changes are guesses.
 
 **Proposal.** An offline evaluation suite, run on demand and before each release.
@@ -428,7 +430,8 @@ Effort is for one developer familiar with the codebase. Impact: **H** high, **M*
 
 | # | Item | Section | Impact | Effort |
 |---|---|---|---|---|
-| 1.1 | Evaluation set and baseline | § 2 | H (enables the rest) | 2–4 days |
+| 1.1 | ✅ Evaluation set and baseline (done 2026-12-17) | § 2 | H (enables the rest) | 2–4 days |
+| 1.1b | Grow the golden set: more and longer documents, harder questions, so saturated metrics can move | § 2 | H | 2–3 days |
 | 1.2 | Collection aliases and re-index tooling | § 3.1 | M | 1 day |
 | 1.3 | Hybrid search (dense + BM25, RRF) | § 3.1 | H | 2–3 days |
 | 1.4 | Reranking with a relevance threshold | § 3.2 | H | 1–2 days |

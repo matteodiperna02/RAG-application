@@ -1,0 +1,900 @@
+{
+  "version": 1,
+  "description": "Golden set for the offline evaluation (docs/development.md § 7). Every snippet is copied verbatim from the page it names; tests/unit/test_eval_dataset.py checks it. A reference answer holds only what the question asks for: the judge treats anything else in it as required. Answers are about the fictitious documents in eval/corpus/.",
+  "items": [
+    {
+      "id": "msa-01",
+      "type": "fact",
+      "question": "What is the annual subscription fee Calder Freight pays for Fleetsight?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2,
+          "snippets": [
+            "annual subscription fee of EUR 184,000"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 184,000 per year."
+    },
+    {
+      "id": "msa-02",
+      "type": "fact",
+      "question": "When does the agreement with Calder Freight start and how long is its initial term?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1,
+          "snippets": [
+            "starts on 1 July 2024",
+            "initial term of thirty-six (36) months"
+          ]
+        }
+      ],
+      "reference_answer": "It starts on 1 July 2024 with an initial term of 36 months."
+    },
+    {
+      "id": "msa-03",
+      "type": "keyword",
+      "question": "Under contract MSA-2024-0117, how much notice is needed to stop the automatic renewal?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1,
+          "snippets": [
+            "at least ninety (90) days before the end of the current term"
+          ]
+        }
+      ],
+      "reference_answer": "Written notice of non-renewal at least 90 days before the end of the current term."
+    },
+    {
+      "id": "msa-04",
+      "type": "fact",
+      "question": "What uptime does Brightline guarantee to Calder Freight, and what service credit applies if it is missed?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2,
+          "snippets": [
+            "guarantees a Monthly Uptime of 99.5%",
+            "service credit equal to 5% of the monthly subscription fee"
+          ]
+        }
+      ],
+      "reference_answer": "A Monthly Uptime of 99.5%. Below it, a credit of 5% of the monthly fee for each full 0.5 percentage point below target, up to 25% of the monthly fee."
+    },
+    {
+      "id": "msa-05",
+      "type": "keyword",
+      "question": "What does article 10.2 of the Calder Freight agreement say?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4,
+          "snippets": [
+            "limited to 150% of the fees paid or payable in that contract year"
+          ]
+        }
+      ],
+      "reference_answer": "Subject to article 10.1, each party's total liability in a contract year is limited to 150% of the fees paid or payable in that year."
+    },
+    {
+      "id": "msa-06",
+      "type": "fact",
+      "question": "Where is Calder Freight's data hosted?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3,
+          "snippets": [
+            "in Frankfurt (primary) and Dublin (backup)"
+          ]
+        }
+      ],
+      "reference_answer": "In EU data centres: Frankfurt (primary) and Dublin (backup)."
+    },
+    {
+      "id": "msa-07",
+      "type": "fact",
+      "question": "Within how many hours must Brightline notify Calder Freight of a personal data breach?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3,
+          "snippets": [
+            "within 24 hours of becoming aware of it"
+          ]
+        }
+      ],
+      "reference_answer": "Within 24 hours of becoming aware of it."
+    },
+    {
+      "id": "msa-08",
+      "type": "multi_page",
+      "question": "Can Calder Freight terminate the agreement because of poor uptime, and what other remedy does it have for missed service levels?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4,
+          "snippets": [
+            "below 97% in any three months"
+          ]
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2,
+          "snippets": [
+            "Service credits are the Customer's sole financial remedy"
+          ]
+        }
+      ],
+      "reference_answer": "Yes, if Monthly Uptime falls below 97% in any three months within twelve consecutive months. Otherwise service credits are its sole financial remedy for missed service levels."
+    },
+    {
+      "id": "msa-09",
+      "type": "fact",
+      "question": "Which law governs the Calder Freight agreement and where are disputes arbitrated?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4,
+          "snippets": [
+            "governed by the laws of England and Wales",
+            "arbitration in London under the LCIA Rules"
+          ]
+        }
+      ],
+      "reference_answer": "The laws of England and Wales; disputes not resolved by the executive sponsors go to arbitration in London under the LCIA Rules."
+    },
+    {
+      "id": "msa-10",
+      "type": "fact",
+      "question": "How much does the implementation for Calder Freight cost and how is it paid?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2,
+          "snippets": [
+            "fixed price of EUR 42,500"
+          ]
+        }
+      ],
+      "reference_answer": "A fixed price of EUR 42,500, in two equal instalments: on signature and on acceptance of the go-live."
+    },
+    {
+      "id": "msa-11",
+      "type": "fact",
+      "question": "How long does Calder Freight have to export its data after termination?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4,
+          "snippets": [
+            "available for export for sixty (60) days"
+          ]
+        }
+      ],
+      "reference_answer": "60 days."
+    },
+    {
+      "id": "sla-01",
+      "type": "fact",
+      "question": "How many named users does the Orvieto Foods licence cover?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1,
+          "snippets": [
+            "up to 250 named users"
+          ]
+        }
+      ],
+      "reference_answer": "Up to 250 named users."
+    },
+    {
+      "id": "sla-02",
+      "type": "fact",
+      "question": "What is the annual licence fee paid by Orvieto Foods?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2,
+          "snippets": [
+            "annual licence fee of EUR 96,000"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 96,000 per year."
+    },
+    {
+      "id": "sla-03",
+      "type": "keyword",
+      "question": "How much does an additional block of 25 users cost under SLA-2023-0342?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2,
+          "snippets": [
+            "costs EUR 7,800 per year"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 7,800 per year."
+    },
+    {
+      "id": "sla-04",
+      "type": "fact",
+      "question": "What are the payment terms for invoices to Orvieto Foods?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2,
+          "snippets": [
+            "payable within sixty (60) days of the invoice date"
+          ]
+        }
+      ],
+      "reference_answer": "Invoices are payable within 60 days of the invoice date."
+    },
+    {
+      "id": "sla-05",
+      "type": "fact",
+      "question": "How quickly must critical defects in Shelfwise be handled for Orvieto Foods?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2,
+          "snippets": [
+            "first response within 2 business hours, and a workaround or fix within 2 Business Days"
+          ]
+        }
+      ],
+      "reference_answer": "First response within 2 business hours and a workaround or fix within 2 Business Days."
+    },
+    {
+      "id": "sla-06",
+      "type": "fact",
+      "question": "How often can Brightline audit Orvieto Foods' use of the software?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3,
+          "snippets": [
+            "once per calendar year, with at least fifteen (15) Business Days' notice"
+          ]
+        }
+      ],
+      "reference_answer": "Once per calendar year."
+    },
+    {
+      "id": "sla-07",
+      "type": "fact",
+      "question": "What is the liability cap in the Orvieto Foods agreement?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3,
+          "snippets": [
+            "limited to 100% of the licence fees paid in the twelve (12) months"
+          ]
+        }
+      ],
+      "reference_answer": "100% of the licence fees paid in the 12 months before the event giving rise to the claim."
+    },
+    {
+      "id": "sla-08",
+      "type": "fact",
+      "question": "Which court has jurisdiction over disputes with Orvieto Foods?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3,
+          "snippets": [
+            "The Court of Milan has exclusive jurisdiction"
+          ]
+        }
+      ],
+      "reference_answer": "The Court of Milan."
+    },
+    {
+      "id": "sla-09",
+      "type": "fact",
+      "question": "What must Orvieto Foods do with the software when the agreement ends?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3,
+          "snippets": [
+            "uninstall the software and certify its deletion in writing within thirty (30) days"
+          ]
+        }
+      ],
+      "reference_answer": "Uninstall it and certify its deletion in writing within 30 days."
+    },
+    {
+      "id": "hx-01",
+      "type": "keyword",
+      "question": "What does error code E04 mean on the HX-200?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3,
+          "snippets": [
+            "E04: humidity reading out of range for more than 10 minutes"
+          ]
+        }
+      ],
+      "reference_answer": "The humidity reading has been out of range for more than 10 minutes; the probe may be wet or damaged and should be dried or replaced."
+    },
+    {
+      "id": "hx-02",
+      "type": "keyword",
+      "question": "What should I check when the HX-200 shows E12?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3,
+          "snippets": [
+            "E12: Modbus communication timeout"
+          ]
+        }
+      ],
+      "reference_answer": "E12 is a Modbus communication timeout: check the bus wiring, the device address and the termination resistor."
+    },
+    {
+      "id": "hx-03",
+      "type": "fact",
+      "question": "What supply voltage does the HX-200 need?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1,
+          "snippets": [
+            "Supply voltage: 24 V AC or DC, plus or minus 10%."
+          ]
+        }
+      ],
+      "reference_answer": "24 V AC or DC, plus or minus 10%."
+    },
+    {
+      "id": "hx-04",
+      "type": "fact",
+      "question": "What are the default Modbus address and speed of the HX-200?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1,
+          "snippets": [
+            "default address 17, default speed 19200 baud"
+          ]
+        }
+      ],
+      "reference_answer": "Address 17 at 19200 baud (Modbus RTU over RS-485)."
+    },
+    {
+      "id": "hx-05",
+      "type": "fact",
+      "question": "How do I change the humidity set point on the HX-200?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2,
+          "snippets": [
+            "hold the SET button for 2 seconds"
+          ]
+        }
+      ],
+      "reference_answer": "Hold SET for 2 seconds, adjust the value with the arrow buttons and press SET again to confirm."
+    },
+    {
+      "id": "hx-06",
+      "type": "fact",
+      "question": "How do I restore the factory settings of the HX-200?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3,
+          "snippets": [
+            "Hold the SET and DOWN buttons together while switching it on again"
+          ]
+        }
+      ],
+      "reference_answer": "Switch it off, then hold SET and DOWN while switching it on and keep them pressed for 5 seconds until the display shows rSt."
+    },
+    {
+      "id": "hx-07",
+      "type": "keyword",
+      "question": "What is the part number of the replacement humidity probe?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4,
+          "snippets": [
+            "The replacement probe has the part number HXP-20."
+          ]
+        }
+      ],
+      "reference_answer": "HXP-20."
+    },
+    {
+      "id": "hx-08",
+      "type": "fact",
+      "question": "How long is the HX-200 warranty?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4,
+          "snippets": [
+            "warranty of 24 months from the date of purchase"
+          ]
+        }
+      ],
+      "reference_answer": "24 months from the date of purchase."
+    },
+    {
+      "id": "hx-09",
+      "type": "fact",
+      "question": "Which terminals are used for the RS-485 bus on the HX-200, and how should the bus be terminated?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2,
+          "snippets": [
+            "Terminals 11 and 12: RS-485 bus, A and B.",
+            "120 ohm resistor"
+          ]
+        }
+      ],
+      "reference_answer": "Terminals 11 and 12 (A and B); the last device on the bus is terminated with a 120 ohm resistor."
+    },
+    {
+      "id": "hx-10",
+      "type": "keyword",
+      "question": "What code protects the HX-200 installer menu?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2,
+          "snippets": [
+            "The installer menu is protected by the code 0420."
+          ]
+        }
+      ],
+      "reference_answer": "0420."
+    },
+    {
+      "id": "hx-11",
+      "type": "multi_page",
+      "question": "How accurate is the HX-200 humidity probe, and how often should it be checked and replaced?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1,
+          "snippets": [
+            "plus or minus 2% between 10 and 90% relative humidity"
+          ]
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4,
+          "snippets": [
+            "every 12 months with a reference hygrometer",
+            "Replace the probe every 5 years"
+          ]
+        }
+      ],
+      "reference_answer": "Plus or minus 2% between 10 and 90% relative humidity (3% outside that range). Check the calibration every 12 months and replace the probe every 5 years."
+    },
+    {
+      "id": "hx-12",
+      "type": "keyword",
+      "question": "The HX-200 shows E17 and relay 2 is configured as an alarm. What is wrong and what does the relay do?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3,
+          "snippets": [
+            "E17: supply voltage below 20 V",
+            "relay 2 switches to alarm mode"
+          ]
+        }
+      ],
+      "reference_answer": "The supply voltage is below 20 V (check the power supply and cable section); relay 2 switches to alarm mode and the display flashes the code."
+    },
+    {
+      "id": "ar-01",
+      "type": "fact",
+      "question": "What was Brightline's EBITDA in 2024, and what share of revenue was it?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2,
+          "snippets": [
+            "EBITDA: EUR 7.3 million, 15% of revenue"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 7.3 million, 15% of revenue."
+    },
+    {
+      "id": "ar-02",
+      "type": "fact",
+      "question": "How much revenue did Brightline make in the United Kingdom in 2024?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2,
+          "snippets": [
+            "of which the United Kingdom EUR 6.3 million"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 6.3 million."
+    },
+    {
+      "id": "ar-03",
+      "type": "fact",
+      "question": "How much did Fleetsight revenue grow in 2024?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3,
+          "snippets": [
+            "revenue up 74% to EUR 13.0 million"
+          ]
+        }
+      ],
+      "reference_answer": "By 74%, to EUR 13.0 million."
+    },
+    {
+      "id": "ar-04",
+      "type": "fact",
+      "question": "When did Brightline stop selling on-premises licences to new customers?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1,
+          "snippets": [
+            "from 1 September 2024"
+          ]
+        }
+      ],
+      "reference_answer": "From 1 September 2024."
+    },
+    {
+      "id": "ar-05",
+      "type": "fact",
+      "question": "How many employees did Brightline have at the end of 2024, and what share works in research and development?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3,
+          "snippets": [
+            "412 employees (2023: 338), of whom 46% work in research and development"
+          ]
+        }
+      ],
+      "reference_answer": "412 employees, 46% of them in research and development."
+    },
+    {
+      "id": "ar-06",
+      "type": "fact",
+      "question": "What revenue does Brightline expect for 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4,
+          "snippets": [
+            "revenue between EUR 58 and 61 million"
+          ]
+        }
+      ],
+      "reference_answer": "Between EUR 58 and 61 million."
+    },
+    {
+      "id": "ar-07",
+      "type": "keyword",
+      "question": "When was Brightline's ISO/IEC 27001 certification renewed?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4,
+          "snippets": [
+            "renewed in October 2024"
+          ]
+        }
+      ],
+      "reference_answer": "In October 2024."
+    },
+    {
+      "id": "ar-08",
+      "type": "fact",
+      "question": "Does Brightline hedge its currency exposure?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4,
+          "snippets": [
+            "the company does not currently hedge this exposure"
+          ]
+        }
+      ],
+      "reference_answer": "No, it does not currently hedge its currency exposure."
+    },
+    {
+      "id": "ar-09",
+      "type": "fact",
+      "question": "How many existing Shelfwise licence customers moved to the cloud version in 2024?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3,
+          "snippets": [
+            "9 existing licence customers moved to the cloud version"
+          ]
+        }
+      ],
+      "reference_answer": "9."
+    },
+    {
+      "id": "ar-10",
+      "type": "fact",
+      "question": "What share of Brightline's revenue comes from its ten largest customers?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4,
+          "snippets": [
+            "the ten largest customers account for 29% of revenue"
+          ]
+        }
+      ],
+      "reference_answer": "29%."
+    },
+    {
+      "id": "te-01",
+      "type": "fact",
+      "question": "What is the maximum hotel rate per night in London?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2,
+          "snippets": [
+            "EUR 250 in London, Paris and New York"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 250 per night."
+    },
+    {
+      "id": "te-02",
+      "type": "fact",
+      "question": "When is business class allowed on flights?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1,
+          "snippets": [
+            "only for flights with a scheduled duration of more than 8 hours"
+          ]
+        }
+      ],
+      "reference_answer": "Only for flights with a scheduled duration of more than 8 hours."
+    },
+    {
+      "id": "te-03",
+      "type": "fact",
+      "question": "Who must approve a business trip that costs more than EUR 5,000?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1,
+          "snippets": [
+            "require the approval of the Chief Financial Officer"
+          ]
+        }
+      ],
+      "reference_answer": "The Chief Financial Officer."
+    },
+    {
+      "id": "te-04",
+      "type": "fact",
+      "question": "What is the daily meal allowance for trips outside Europe?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2,
+          "snippets": [
+            "EUR 80 per day outside Europe"
+          ]
+        }
+      ],
+      "reference_answer": "Up to EUR 80 per day."
+    },
+    {
+      "id": "te-05",
+      "type": "fact",
+      "question": "How much is reimbursed per kilometre for using a private car?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2,
+          "snippets": [
+            "EUR 0.42 per kilometre"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 0.42 per kilometre."
+    },
+    {
+      "id": "te-06",
+      "type": "fact",
+      "question": "What is the deadline for submitting expense reports?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3,
+          "snippets": [
+            "within 30 days of the end of the trip",
+            "more than 90 days after the expense will not be reimbursed"
+          ]
+        }
+      ],
+      "reference_answer": "Within 30 days of the end of the trip."
+    },
+    {
+      "id": "te-07",
+      "type": "fact",
+      "question": "What is the maximum value of a gift to a client?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3,
+          "snippets": [
+            "must not exceed EUR 75 in value"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 75."
+    },
+    {
+      "id": "te-08",
+      "type": "multi_page",
+      "question": "I am taking a client to dinner during a trip to Germany. What is the spending limit, and is wine reimbursed?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3,
+          "snippets": [
+            "must not exceed EUR 100 per guest"
+          ]
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2,
+          "snippets": [
+            "Alcoholic drinks are not reimbursed, except during client entertainment"
+          ]
+        }
+      ],
+      "reference_answer": "At most EUR 100 per guest; alcoholic drinks are reimbursed only as part of approved client entertainment."
+    },
+    {
+      "id": "md-01",
+      "type": "multi_doc",
+      "question": "Compare the invoice payment terms of the Calder Freight and Orvieto Foods agreements.",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2,
+          "snippets": [
+            "payable within forty-five (45) days of the invoice date"
+          ]
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2,
+          "snippets": [
+            "payable within sixty (60) days of the invoice date"
+          ]
+        }
+      ],
+      "reference_answer": "Calder Freight pays within 45 days of the invoice date; Orvieto Foods within 60 days."
+    },
+    {
+      "id": "md-02",
+      "type": "multi_doc",
+      "question": "Brightline keeps supporting existing on-premises licence customers until their contracts end. When does the initial term of the Orvieto Foods licence end?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1,
+          "snippets": [
+            "Existing licence customers will continue to receive support until the end of their contracts"
+          ]
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1,
+          "snippets": [
+            "starts on 1 January 2024",
+            "initial term of twenty-four (24) months"
+          ]
+        }
+      ],
+      "reference_answer": "It starts on 1 January 2024 with a 24-month initial term, so it ends on 31 December 2025, unless it renews automatically."
+    },
+    {
+      "id": "md-03",
+      "type": "multi_doc",
+      "question": "Which Brightline products do Calder Freight and Orvieto Foods use?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1,
+          "snippets": [
+            "Fleetsight route analytics platform"
+          ]
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1,
+          "snippets": [
+            "Shelfwise demand planning software"
+          ]
+        }
+      ],
+      "reference_answer": "Calder Freight uses Fleetsight (route analytics); Orvieto Foods uses Shelfwise (demand planning)."
+    },
+    {
+      "id": "un-01",
+      "type": "unanswerable",
+      "question": "What is the list price of the HX-200 controller?",
+      "expected": [],
+      "reference_answer": "The documents don't say."
+    },
+    {
+      "id": "un-02",
+      "type": "unanswerable",
+      "question": "Who is the CEO of Calder Freight?",
+      "expected": [],
+      "reference_answer": "The documents don't say."
+    },
+    {
+      "id": "un-03",
+      "type": "unanswerable",
+      "question": "What was Brightline's revenue in 2022?",
+      "expected": [],
+      "reference_answer": "The documents don't say."
+    },
+    {
+      "id": "un-04",
+      "type": "unanswerable",
+      "question": "How many days of paid vacation do Brightline employees get?",
+      "expected": [],
+      "reference_answer": "The documents don't say."
+    },
+    {
+      "id": "un-05",
+      "type": "unanswerable",
+      "question": "What is the maximum operating altitude of the HX-200?",
+      "expected": [],
+      "reference_answer": "The documents don't say."
+    },
+    {
+      "id": "un-06",
+      "type": "unanswerable",
+      "question": "What fee does Calder Freight pay if it terminates the agreement early for convenience?",
+      "expected": [],
+      "reference_answer": "The documents don't say."
+    },
+    {
+      "id": "un-07",
+      "type": "unanswerable",
+      "question": "Which cloud provider hosts the Shelfwise cloud subscription?",
+      "expected": [],
+      "reference_answer": "The documents don't say."
+    }
+  ]
+}

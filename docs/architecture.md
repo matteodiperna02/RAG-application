@@ -117,6 +117,13 @@ src/rag_application/
     ├── library.py          stored documents: keys, labels, which ones a question is about
     ├── sources.py          map a source to a file; group citations by document; choose what to highlight
     └── uploads.py          uploads/<doc_id>/<name>: save, find conflicts, remove replaced versions
+evaluation/                 offline quality measurement, not part of the running app (development.md § 7)
+├── dataset.py              corpus and golden set: load, validate, generate PDFs
+├── metrics.py              recall@k, MRR, nDCG, percentiles
+├── judge.py                LLM-as-judge rubric, schema and call
+├── runner.py               ingest the corpus, ask each question through the product's pipeline
+├── report.py               summary, comparison, regression check
+└── __main__.py             CLI: run, compare, check, validate
 ```
 
 | Module | Responsibility | Depends on |
@@ -134,7 +141,7 @@ src/rag_application/
 | `ui/rag_client.py` | `is_dev_server_up()`, `ingest_pdf(path, source_name, replace)`, `ask(question, top_k, doc_ids, legacy_sources)`, `list_documents()`; polls until the run completes, fails or times out. No Streamlit code. | `inngest`, `requests` |
 | `ui/evidence.py` | `find_evidence(path, [(page, text)]) → Evidence`: fuzzy word-level matching of quotes against PyMuPDF words, returns the matched word boxes; `render_crop` / `render_page` draw them highlighted at any scale. No Streamlit code. | `pymupdf` |
 
-Dependency rule: `backend` and `ui` never import each other ([ADR-0009](adr/0009-single-package-src-layout.md)).
+Dependency rule: `backend` and `ui` never import each other ([ADR-0009](adr/0009-single-package-src-layout.md)). `evaluation` may import both; nothing imports `evaluation` ([ADR-0015](adr/0015-offline-evaluation-suite.md)).
 
 ---
 
@@ -233,6 +240,7 @@ Full schemas: [interfaces.md](interfaces.md).
 |---|---|
 | **Configuration** | `config.py` with defaults and environment overrides; secrets in `.env` ([configuration.md](configuration.md)). |
 | **Testing** | pytest: unit tests without network (sockets blocked), integration tests on a temporary Qdrant collection, a smoke test of `/api/inngest`, Inngest functions run with the SDK's mocked runner. ([development.md § 4](development.md#4-tests)). |
+| **Quality measurement** | Offline evaluation on a golden set: retrieval, answer, evidence and refusal metrics, compared with a committed baseline ([development.md § 7](development.md#7-evaluation), [ADR-0015](adr/0015-offline-evaluation-suite.md)). |
 | **Error handling** | Exceptions inside a step make Inngest retry it. The UI shows failed or timed-out runs as errors with a link to the dashboard. Unparseable LLM output degrades to a plain answer. |
 | **Logging** | Inngest SDK logs go to the uvicorn logger; run-level history is in the Inngest dashboard. |
 | **Security** | Local only, dev mode, no authentication, no Inngest signing key. The OpenAI key stays in `.env`. Not ready to be exposed on a network. |
@@ -267,3 +275,4 @@ Recorded in [adr/](adr/README.md):
 | [0012](adr/0012-content-hash-document-identity.md) | A document is identified by the hash of its bytes |
 | [0013](adr/0013-document-library-and-scoped-questions.md) | Document library through Inngest, questions scoped by a Qdrant filter |
 | [0014](adr/0014-poll-runs-through-graphql.md) | Poll run results through the dev server's GraphQL API |
+| [0015](adr/0015-offline-evaluation-suite.md) | Offline evaluation on a golden set, with page-level relevance and an LLM judge |

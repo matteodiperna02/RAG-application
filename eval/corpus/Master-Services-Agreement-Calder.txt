@@ -1,0 +1,60 @@
+MASTER SERVICES AGREEMENT
+Contract number: MSA-2024-0117
+
+This Master Services Agreement (the "Agreement") is entered into on 3 June 2024 between Brightline Analytics S.r.l., with registered office at Via Tortona 41, Milan, Italy (the "Provider"), and Calder Freight Ltd, with registered office at 12 Dock Road, Felixstowe, United Kingdom (the "Customer").
+
+1. Purpose
+1.1 The Provider shall supply the Customer with the Fleetsight route analytics platform, including data ingestion, dashboards and the forecasting module described in Schedule A.
+1.2 Implementation services, including the configuration of the Customer's 14 regional depots, are described in Schedule B and are invoiced separately from the subscription.
+
+2. Term
+2.1 The Agreement starts on 1 July 2024 and has an initial term of thirty-six (36) months.
+2.2 After the initial term, the Agreement renews automatically for successive periods of twelve (12) months, unless either party gives written notice of non-renewal at least ninety (90) days before the end of the current term.
+
+3. Definitions
+"Business Day" means any day other than a Saturday, a Sunday or a public holiday in England.
+"Incident" means any event that interrupts or degrades the availability of the platform.
+"Monthly Uptime" means the percentage of minutes in a calendar month during which the platform is available, excluding scheduled maintenance announced at least five Business Days in advance.
+--- page break ---
+4. Fees and payment
+4.1 The Customer shall pay an annual subscription fee of EUR 184,000, invoiced quarterly in advance.
+4.2 Implementation services under Schedule B are charged at a fixed price of EUR 42,500, payable in two equal instalments: the first on signature and the second on acceptance of the go-live.
+4.3 Invoices are payable within forty-five (45) days of the invoice date. Late payments bear interest at the rate of 4% per year above the base rate of the European Central Bank.
+4.4 From the second contract year, the subscription fee may be increased once per year by no more than the annual change in the Eurozone HICP index, with at least sixty (60) days' written notice.
+
+5. Service levels
+5.1 The Provider guarantees a Monthly Uptime of 99.5%.
+5.2 If the Monthly Uptime falls below 99.5%, the Customer is entitled to a service credit equal to 5% of the monthly subscription fee for each full 0.5 percentage point below the target, up to a maximum of 25% of the monthly fee.
+5.3 Priority 1 Incidents (platform unavailable for all users) shall receive a first response within 30 minutes, 24 hours a day, 7 days a week. Priority 2 Incidents shall receive a first response within 4 business hours.
+5.4 Service credits are the Customer's sole financial remedy for missed service levels, without prejudice to the right of termination under article 11.2.
+--- page break ---
+6. Data protection
+6.1 The Provider processes personal data on behalf of the Customer as a data processor, under the data processing agreement in Schedule C.
+6.2 All Customer data is hosted in data centres located in the European Union, in Frankfurt (primary) and Dublin (backup).
+6.3 The Provider shall notify the Customer of any personal data breach without undue delay and in any case within 24 hours of becoming aware of it.
+
+7. Confidentiality
+7.1 Each party shall keep confidential all information received from the other party and marked or reasonably understood as confidential.
+7.2 The confidentiality obligations survive the termination of the Agreement for a period of five (5) years.
+
+8. Intellectual property
+8.1 The Provider retains all rights in the platform, including any improvements made during the term.
+8.2 The Customer retains all rights in its data and in the reports generated from it.
+
+9. Subcontracting
+9.1 The Provider may use subcontractors for hosting and support, provided it remains fully responsible for their performance. A list of current subcontractors is kept in Schedule D.
+--- page break ---
+10. Liability
+10.1 Neither party excludes liability for death or personal injury caused by negligence, or for fraud.
+10.2 Subject to article 10.1, each party's total liability under this Agreement in any contract year is limited to 150% of the fees paid or payable in that contract year.
+10.3 Neither party is liable for loss of profit, loss of revenue or indirect damages.
+
+11. Termination
+11.1 Either party may terminate the Agreement with immediate effect by written notice if the other party commits a material breach that is not remedied within thirty (30) days of being notified.
+11.2 The Customer may terminate the Agreement if the Monthly Uptime falls below 97% in any three months within a period of twelve consecutive months.
+11.3 On termination, the Provider shall make the Customer's data available for export for sixty (60) days, after which it shall be deleted.
+
+12. Governing law and disputes
+12.1 This Agreement is governed by the laws of England and Wales.
+12.2 Any dispute shall first be referred to the parties' executive sponsors. If not resolved within twenty (20) Business Days, it shall be referred to arbitration in London under the LCIA Rules.
+12.3 The Customer's executive sponsor is the Chief Operating Officer; the Provider's executive sponsor is the Head of Customer Success.

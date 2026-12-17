@@ -1,0 +1,3189 @@
+{
+  "report_version": 1,
+  "meta": {
+    "timestamp": "2026-12-17T19:44:42+00:00",
+    "git": {
+      "sha": "591a9a2",
+      "dirty": true
+    },
+    "dataset_fingerprint": "b13a6ec240c28dc067528d63fe726915c49182ecd4d7c83b55e5cddb7925956d",
+    "subset": null,
+    "top_k": 5,
+    "judge_model": "gpt-4o",
+    "judge_rubric_version": 1,
+    "corpus": {
+      "documents": 5,
+      "pages": 18,
+      "chunks": 18
+    },
+    "config": {
+      "embed_model": "text-embedding-3-large",
+      "embed_dim": 3072,
+      "llm_model": "gpt-4o-mini",
+      "llm_temperature": 0.2,
+      "llm_max_tokens": 1024,
+      "chunk_size": 1000,
+      "chunk_overlap": 200
+    }
+  },
+  "summary": {
+    "questions": 60,
+    "errors": 0,
+    "retrieval": {
+      "recall_at_1": 0.39622641509433965,
+      "recall_at_k": 1.0,
+      "mrr": 0.6823899371069182,
+      "ndcg_at_k": 0.7627482589635878
+    },
+    "answer": {
+      "faithfulness": 1.0,
+      "relevance": 1.0,
+      "correctness": 1.0,
+      "judged": 53
+    },
+    "evidence": {
+      "quotes": 61,
+      "located_rate": 1.0
+    },
+    "refusal": {
+      "correct_refusal_rate": 1.0,
+      "false_refusal_rate": 0.0
+    },
+    "latency_s": {
+      "retrieval_p50": 0.19062552100012908,
+      "retrieval_p95": 0.2831478160499728,
+      "answer_p50": 1.3472568954998678,
+      "answer_p95": 2.714556914599984
+    },
+    "tokens": {
+      "answer_prompt_mean": 1514.8,
+      "answer_completion_mean": 68.48333333333333,
+      "judge_total": 95629
+    },
+    "by_type": {
+      "fact": {
+        "n": 38,
+        "recall_at_k": 1.0,
+        "correctness": 1.0
+      },
+      "keyword": {
+        "n": 9,
+        "recall_at_k": 1.0,
+        "correctness": 1.0
+      },
+      "multi_page": {
+        "n": 3,
+        "recall_at_k": 1.0,
+        "correctness": 1.0
+      },
+      "multi_doc": {
+        "n": 3,
+        "recall_at_k": 1.0,
+        "correctness": 1.0
+      },
+      "unanswerable": {
+        "n": 7,
+        "recall_at_k": null,
+        "correctness": null
+      }
+    }
+  },
+  "items": [
+    {
+      "id": "msa-01",
+      "type": "fact",
+      "question": "What is the annual subscription fee Calder Freight pays for Fleetsight?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The annual subscription fee that Calder Freight pays for Fleetsight is EUR 184,000.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1816087920001337,
+        "answer": 1.3487589159999516,
+        "judge": 1.2437295419999828
+      },
+      "tokens": {
+        "answer_prompt": 1628,
+        "answer_completion": 59,
+        "judge_prompt": 1816,
+        "judge_completion": 65
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [3], which states that the annual subscription fee is EUR 184,000. The answer directly addresses the question about the annual subscription fee and matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-02",
+      "type": "fact",
+      "question": "When does the agreement with Calder Freight start and how long is its initial term?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The agreement with Calder Freight starts on 1 July 2024 and has an initial term of thirty-six (36) months.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.18194949999997334,
+        "answer": 2.19389479199981,
+        "judge": 1.2089012090000324
+      },
+      "tokens": {
+        "answer_prompt": 1779,
+        "answer_completion": 65,
+        "judge_prompt": 1984,
+        "judge_completion": 74
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [1], which states that the agreement starts on 1 July 2024 and has an initial term of thirty-six months. The answer directly addresses the question and matches the reference answer in terms of the facts provided.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-03",
+      "type": "keyword",
+      "question": "Under contract MSA-2024-0117, how much notice is needed to stop the automatic renewal?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "Ninety (90) days notice is needed to stop the automatic renewal under contract MSA-2024-0117.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.2832979169997998,
+        "answer": 2.179258167000171,
+        "judge": 1.519598291999955
+      },
+      "tokens": {
+        "answer_prompt": 1684,
+        "answer_completion": 88,
+        "judge_prompt": 1891,
+        "judge_completion": 108
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [1], which states that a written notice of non-renewal must be given at least ninety (90) days before the end of the current term. The answer directly addresses the question about the notice period required to stop the automatic renewal under contract MSA-2024-0117. It also matches the reference answer in terms of the notice period required, thus confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-04",
+      "type": "fact",
+      "question": "What uptime does Brightline guarantee to Calder Freight, and what service credit applies if it is missed?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Brightline guarantees a Monthly Uptime of 99.5%. If the Monthly Uptime falls below 99.5%, the Customer is entitled to a service credit equal to 5% of the monthly subscription fee for each full 0.5 percentage point below the target, up to a maximum of 25% of the monthly fee.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.2090156669996759,
+        "answer": 2.707675999999992,
+        "judge": 1.5547746249999363
+      },
+      "tokens": {
+        "answer_prompt": 1618,
+        "answer_completion": 169,
+        "judge_prompt": 1895,
+        "judge_completion": 86
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [2], which details the Monthly Uptime guarantee and the service credit policy. It directly addresses the question by stating the uptime guarantee and the conditions for service credits. The answer matches the reference answer in terms of the facts provided, including the percentage points and the maximum credit limit.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-05",
+      "type": "keyword",
+      "question": "What does article 10.2 of the Calder Freight agreement say?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Subject to article 10.1, each party's total liability under this Agreement in any contract year is limited to 150% of the fees paid or payable in that contract year.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.17981383400001505,
+        "answer": 1.602669207999952,
+        "judge": 1.419649875000232
+      },
+      "tokens": {
+        "answer_prompt": 1777,
+        "answer_completion": 90,
+        "judge_prompt": 2008,
+        "judge_completion": 83
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer accurately reflects the content of article 10.2 as found in passage [2]. It states that each party's total liability is limited to 150% of the fees paid or payable in a contract year, subject to article 10.1. This matches the reference answer and directly addresses the question asked.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-06",
+      "type": "fact",
+      "question": "Where is Calder Freight's data hosted?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        }
+      ],
+      "answer": "Calder Freight's data is hosted in data centres located in the European Union, in Frankfurt (primary) and Dublin (backup).",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.20337891600001967,
+        "answer": 1.3867730419997315,
+        "judge": 1.2759409170002982
+      },
+      "tokens": {
+        "answer_prompt": 1590,
+        "answer_completion": 67,
+        "judge_prompt": 1793,
+        "judge_completion": 84
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer accurately states that Calder Freight's data is hosted in EU data centres, specifically in Frankfurt and Dublin, which is directly supported by passage [2]. The answer is fully relevant to the question, as it directly addresses the location of Calder Freight's data hosting. It also matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-07",
+      "type": "fact",
+      "question": "Within how many hours must Brightline notify Calder Freight of a personal data breach?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Brightline must notify Calder Freight of a personal data breach within 24 hours.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1968553750002684,
+        "answer": 1.345754874999784,
+        "judge": 1.52392483299991
+      },
+      "tokens": {
+        "answer_prompt": 1611,
+        "answer_completion": 60,
+        "judge_prompt": 1798,
+        "judge_completion": 81
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [3], which states that the Provider (Brightline) must notify the Customer (Calder Freight) of any personal data breach within 24 hours of becoming aware of it. The answer directly addresses the question and matches the reference answer in terms of the timeframe for notification.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-08",
+      "type": "multi_page",
+      "question": "Can Calder Freight terminate the agreement because of poor uptime, and what other remedy does it have for missed service levels?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "Yes, Calder Freight can terminate the agreement if the Monthly Uptime falls below 97% in any three months within a period of twelve consecutive months. Additionally, if the Monthly Uptime falls below 99.5%, Calder Freight is entitled to a service credit equal to 5% of the monthly subscription fee for each full 0.5 percentage point below the target, up to a maximum of 25% of the monthly fee.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.2019218339996769,
+        "answer": 2.9699572080003236,
+        "judge": 1.5279207090002274
+      },
+      "tokens": {
+        "answer_prompt": 1737,
+        "answer_completion": 196,
+        "judge_prompt": 2021,
+        "judge_completion": 103
+      },
+      "recall_at_1": 0.5,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 0.9197207891481876,
+      "judgement": {
+        "explanation": "The answer accurately states that Calder Freight can terminate the agreement if the Monthly Uptime falls below 97% in any three months within twelve consecutive months, which is supported by passage [1]. It also correctly mentions the entitlement to service credits if uptime falls below 99.5%, as detailed in passage [3]. The answer is faithful to the passages, relevant to the question, and correct according to the reference answer.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-09",
+      "type": "fact",
+      "question": "Which law governs the Calder Freight agreement and where are disputes arbitrated?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The Calder Freight agreement is governed by the laws of England and Wales, and disputes are arbitrated in London under the LCIA Rules.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.22456841700022778,
+        "answer": 1.816718999999921,
+        "judge": 1.2648388749998958
+      },
+      "tokens": {
+        "answer_prompt": 1777,
+        "answer_completion": 107,
+        "judge_prompt": 1990,
+        "judge_completion": 76
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer accurately reflects the information provided in passage [2], which states that the agreement is governed by the laws of England and Wales and that disputes are arbitrated in London under the LCIA Rules. This matches the reference answer exactly, indicating full faithfulness, relevance, and correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-10",
+      "type": "fact",
+      "question": "How much does the implementation for Calder Freight cost and how is it paid?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The implementation for Calder Freight costs EUR 42,500, payable in two equal instalments: the first on signature and the second on acceptance of the go-live.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.16577712500020425,
+        "answer": 2.0407604580000225,
+        "judge": 1.1846684590000223
+      },
+      "tokens": {
+        "answer_prompt": 1641,
+        "answer_completion": 88,
+        "judge_prompt": 1862,
+        "judge_completion": 82
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer accurately reflects the information provided in passage [2], which states that the implementation services cost EUR 42,500 and are payable in two equal instalments: one on signature and the other on acceptance of the go-live. This matches the reference answer exactly, indicating full faithfulness, relevance, and correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "msa-11",
+      "type": "fact",
+      "question": "How long does Calder Freight have to export its data after termination?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "Calder Freight has sixty (60) days to export its data after termination.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.23436620800021046,
+        "answer": 1.2770328749998043,
+        "judge": 1.3360326249999162
+      },
+      "tokens": {
+        "answer_prompt": 1678,
+        "answer_completion": 60,
+        "judge_prompt": 1858,
+        "judge_completion": 71
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [3], which states that the Provider shall make the Customer's data available for export for sixty (60) days after termination. The answer directly addresses the question and matches the reference answer, which also states 60 days.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-01",
+      "type": "fact",
+      "question": "How many named users does the Orvieto Foods licence cover?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "The Orvieto Foods licence covers up to 250 named users.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1854010410002047,
+        "answer": 1.2910808749998068,
+        "judge": 1.4321305829998892
+      },
+      "tokens": {
+        "answer_prompt": 1444,
+        "answer_completion": 52,
+        "judge_prompt": 1627,
+        "judge_completion": 66
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [1], which states that the licence covers up to 250 named users. The answer directly addresses the question and matches the reference answer exactly, confirming the number of named users covered by the licence.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-02",
+      "type": "fact",
+      "question": "What is the annual licence fee paid by Orvieto Foods?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "The annual licence fee paid by Orvieto Foods is EUR 96,000.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1782259160004287,
+        "answer": 1.3581634170000143,
+        "judge": 1.4268695420000768
+      },
+      "tokens": {
+        "answer_prompt": 1485,
+        "answer_completion": 59,
+        "judge_prompt": 1672,
+        "judge_completion": 83
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer states that the annual licence fee paid by Orvieto Foods is EUR 96,000, which is directly supported by passage [2] that specifies the same amount. The answer is relevant as it directly addresses the question about the annual licence fee. It also matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-03",
+      "type": "keyword",
+      "question": "How much does an additional block of 25 users cost under SLA-2023-0342?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        }
+      ],
+      "answer": "An additional block of 25 users costs EUR 7,800 per year.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1830794579996109,
+        "answer": 1.327877625000383,
+        "judge": 1.3792652080001062
+      },
+      "tokens": {
+        "answer_prompt": 1696,
+        "answer_completion": 58,
+        "judge_prompt": 1882,
+        "judge_completion": 93
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer states that an additional block of 25 users costs EUR 7,800 per year, which is directly supported by passage [1] that specifies this cost. The answer is relevant as it directly addresses the question about the cost under SLA-2023-0342. It is also correct as it matches the reference answer exactly, providing the same cost information.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-04",
+      "type": "fact",
+      "question": "What are the payment terms for invoices to Orvieto Foods?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "Invoices to Orvieto Foods are payable within sixty (60) days of the invoice date.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.24103500000001077,
+        "answer": 1.1072254579999026,
+        "judge": 1.3635753329999716
+      },
+      "tokens": {
+        "answer_prompt": 1580,
+        "answer_completion": 49,
+        "judge_prompt": 1774,
+        "judge_completion": 87
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.25,
+      "ndcg_at_k": 0.43067655807339306,
+      "judgement": {
+        "explanation": "The answer correctly states that invoices to Orvieto Foods are payable within sixty days of the invoice date, which is directly supported by passage [4]. The answer is fully relevant to the question, as it directly addresses the payment terms for invoices to Orvieto Foods. Additionally, the answer matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-05",
+      "type": "fact",
+      "question": "How quickly must critical defects in Shelfwise be handled for Orvieto Foods?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "Critical defects in Shelfwise must receive a first response within 2 business hours, and a workaround or fix within 2 Business Days.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.16274895900005504,
+        "answer": 1.6921937909996814,
+        "judge": 1.251677207999819
+      },
+      "tokens": {
+        "answer_prompt": 1618,
+        "answer_completion": 76,
+        "judge_prompt": 1825,
+        "judge_completion": 76
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [3], which states that critical defects in Shelfwise require a first response within 2 business hours and a workaround or fix within 2 Business Days. The answer directly addresses the question and matches the reference answer exactly, indicating full correctness and relevance.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-06",
+      "type": "fact",
+      "question": "How often can Brightline audit Orvieto Foods' use of the software?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "Brightline can audit Orvieto Foods' use of the software once per calendar year.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.19737370799975906,
+        "answer": 1.5124991669999872,
+        "judge": 1.2785524999999325
+      },
+      "tokens": {
+        "answer_prompt": 1581,
+        "answer_completion": 72,
+        "judge_prompt": 1765,
+        "judge_completion": 74
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [2], which states that Brightline may audit the Licensee's use of the software once per calendar year. The answer directly addresses the question and matches the reference answer, which also states that the audit can occur once per calendar year.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-07",
+      "type": "fact",
+      "question": "What is the liability cap in the Orvieto Foods agreement?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The liability cap in the Orvieto Foods agreement is limited to 100% of the licence fees paid in the twelve (12) months before the event giving rise to the claim.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.17604408399984095,
+        "answer": 2.1843775000002097,
+        "judge": 1.3386294160000034
+      },
+      "tokens": {
+        "answer_prompt": 1776,
+        "answer_completion": 91,
+        "judge_prompt": 1995,
+        "judge_completion": 95
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer accurately states the liability cap as 100% of the licence fees paid in the twelve months before the event giving rise to the claim, which is directly supported by passage [2]. The answer is relevant as it directly addresses the question about the liability cap in the Orvieto Foods agreement. It also matches the reference answer in terms of correctness, providing the same information.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-08",
+      "type": "fact",
+      "question": "Which court has jurisdiction over disputes with Orvieto Foods?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The Court of Milan has exclusive jurisdiction over any dispute with Orvieto Foods.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1717302090000885,
+        "answer": 1.1569978749998882,
+        "judge": 1.5013728750000155
+      },
+      "tokens": {
+        "answer_prompt": 1643,
+        "answer_completion": 43,
+        "judge_prompt": 1826,
+        "judge_completion": 79
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer correctly identifies the Court of Milan as having exclusive jurisdiction over disputes with Orvieto Foods, which is supported by passage [2] stating that the agreement is governed by Italian law and the Court of Milan has exclusive jurisdiction. The answer is directly relevant to the question and matches the reference answer.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "sla-09",
+      "type": "fact",
+      "question": "What must Orvieto Foods do with the software when the agreement ends?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        }
+      ],
+      "answer": "On termination, the Licensee shall uninstall the software and certify its deletion in writing within thirty (30) days.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.18906587499986927,
+        "answer": 1.4512319579998803,
+        "judge": 1.19666558300014
+      },
+      "tokens": {
+        "answer_prompt": 1592,
+        "answer_completion": 62,
+        "judge_prompt": 1790,
+        "judge_completion": 83
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [2], which states that upon termination, the Licensee must uninstall the software and certify its deletion in writing within 30 days. The answer directly addresses the question about what Orvieto Foods must do with the software when the agreement ends, and it matches the reference answer exactly.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-01",
+      "type": "keyword",
+      "question": "What does error code E04 mean on the HX-200?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "Error code E04 means that the humidity reading is out of range for more than 10 minutes. The probe may be wet or damaged; dry it or replace it.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.20027000000027328,
+        "answer": 1.5952956669998457,
+        "judge": 1.699614499999825
+      },
+      "tokens": {
+        "answer_prompt": 1438,
+        "answer_completion": 79,
+        "judge_prompt": 1665,
+        "judge_completion": 86
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer accurately reflects the information provided in passage [1], which states that error code E04 indicates the humidity reading has been out of range for more than 10 minutes and suggests that the probe may be wet or damaged, recommending drying or replacing it. This matches the reference answer exactly, ensuring faithfulness, relevance, and correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-02",
+      "type": "keyword",
+      "question": "What should I check when the HX-200 shows E12?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "When the HX-200 shows E12, you should check the bus wiring, the device address, and the termination resistor.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.20176020899998548,
+        "answer": 1.5194697500000984,
+        "judge": 1.4552618749999056
+      },
+      "tokens": {
+        "answer_prompt": 1414,
+        "answer_completion": 62,
+        "judge_prompt": 1625,
+        "judge_completion": 80
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [2], which states that E12 is a Modbus communication timeout and advises checking the bus wiring, device address, and termination resistor. The answer directly addresses the question and matches the reference answer in content, providing the correct steps to take when E12 is displayed.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-03",
+      "type": "fact",
+      "question": "What supply voltage does the HX-200 need?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The HX-200 requires a supply voltage of 24 V AC or DC, plus or minus 10%.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.17258412499995757,
+        "answer": 1.2807749999997213,
+        "judge": 1.4494439160002912
+      },
+      "tokens": {
+        "answer_prompt": 1466,
+        "answer_completion": 56,
+        "judge_prompt": 1663,
+        "judge_completion": 70
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [1] which states the supply voltage requirement for the HX-200. The answer directly addresses the question about the supply voltage and matches the reference answer exactly, providing the correct voltage and tolerance range.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-04",
+      "type": "fact",
+      "question": "What are the default Modbus address and speed of the HX-200?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The default Modbus address is 17 and the default speed is 19200 baud.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.22626008399993225,
+        "answer": 1.6577351659998385,
+        "judge": 1.4347671249997802
+      },
+      "tokens": {
+        "answer_prompt": 1471,
+        "answer_completion": 57,
+        "judge_prompt": 1670,
+        "judge_completion": 93
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer accurately states the default Modbus address and speed of the HX-200 as 17 and 19200 baud, respectively. This information is directly supported by passage [1], which specifies these defaults under the technical specifications for the HX-200. The answer is relevant as it directly addresses the question asked, and it is correct as it matches the reference answer.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-05",
+      "type": "fact",
+      "question": "How do I change the humidity set point on the HX-200?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "To change the humidity set point on the HX-200, hold the SET button for 2 seconds, adjust the value with the arrow buttons, and press SET again to confirm.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1837327909997839,
+        "answer": 1.7344057919999614,
+        "judge": 1.2731483339998704
+      },
+      "tokens": {
+        "answer_prompt": 1470,
+        "answer_completion": 81,
+        "judge_prompt": 1690,
+        "judge_completion": 71
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [2], which provides the exact procedure for changing the humidity set point on the HX-200. The answer directly addresses the question and matches the reference answer in terms of the steps provided, ensuring correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-06",
+      "type": "fact",
+      "question": "How do I restore the factory settings of the HX-200?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "To restore the factory settings of the HX-200, switch off the controller. Hold the SET and DOWN buttons together while switching it on again, and keep them pressed for 5 seconds until the display shows \"rSt\". All settings, including the Modbus address, return to their default values.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.17672516700031338,
+        "answer": 2.845294291999835,
+        "judge": 3.8885489999997844
+      },
+      "tokens": {
+        "answer_prompt": 1469,
+        "answer_completion": 127,
+        "judge_prompt": 1720,
+        "judge_completion": 94
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [2], which provides the exact procedure for restoring factory settings, including holding the SET and DOWN buttons while switching on the device until \"rSt\" appears. The answer is directly relevant to the question, addressing the specific steps needed to restore factory settings. It also matches the reference answer in content, providing the same instructions for the process.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-07",
+      "type": "keyword",
+      "question": "What is the part number of the replacement humidity probe?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "The part number of the replacement humidity probe is HXP-20.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1813076660000661,
+        "answer": 1.3073202919999858,
+        "judge": 1.3680357080002068
+      },
+      "tokens": {
+        "answer_prompt": 1470,
+        "answer_completion": 59,
+        "judge_prompt": 1652,
+        "judge_completion": 78
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer correctly identifies the part number of the replacement humidity probe as HXP-20, which is directly supported by passage [1]. The answer is fully relevant to the question, as it directly addresses the query about the part number. It also matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-08",
+      "type": "fact",
+      "question": "How long is the HX-200 warranty?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The HX-200 is covered by a warranty of 24 months from the date of purchase.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.21423341699983212,
+        "answer": 1.6136127079998914,
+        "judge": 1.3041407089999666
+      },
+      "tokens": {
+        "answer_prompt": 1465,
+        "answer_completion": 54,
+        "judge_prompt": 1655,
+        "judge_completion": 83
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer accurately states that the HX-200 is covered by a warranty of 24 months from the date of purchase, which is directly supported by passage [1]. The answer is fully relevant to the question, as it directly addresses the duration of the warranty. It also matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-09",
+      "type": "fact",
+      "question": "Which terminals are used for the RS-485 bus on the HX-200, and how should the bus be terminated?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "Terminals 11 and 12 are used for the RS-485 bus, A and B. The last device on the bus should be terminated with a 120 ohm resistor.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.20931420799979605,
+        "answer": 1.5577308750002885,
+        "judge": 1.1864695829999619
+      },
+      "tokens": {
+        "answer_prompt": 1480,
+        "answer_completion": 86,
+        "judge_prompt": 1708,
+        "judge_completion": 90
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, which specify that terminals 11 and 12 are used for the RS-485 bus and that the last device on the bus should be terminated with a 120 ohm resistor. The answer directly addresses the question and matches the reference answer in terms of correctness, providing the necessary details about the terminals and termination.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-10",
+      "type": "keyword",
+      "question": "What code protects the HX-200 installer menu?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The code that protects the HX-200 installer menu is 0420.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.2140893750001851,
+        "answer": 1.3284380420000161,
+        "judge": 2.5004777499998454
+      },
+      "tokens": {
+        "answer_prompt": 1466,
+        "answer_completion": 43,
+        "judge_prompt": 1647,
+        "judge_completion": 78
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5,
+      "judgement": {
+        "explanation": "The answer correctly identifies the code protecting the HX-200 installer menu as 0420, which is directly supported by passage [3]. The answer is fully relevant to the question, as it directly addresses what code is used for protection. It also matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-11",
+      "type": "multi_page",
+      "question": "How accurate is the HX-200 humidity probe, and how often should it be checked and replaced?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The HX-200 humidity probe has an accuracy of plus or minus 2% between 10 and 90% relative humidity, and plus or minus 3% outside that range. It should be checked every 12 months and replaced every 5 years, or earlier in dusty or chemically aggressive environments.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.3563656669998636,
+        "answer": 2.3761681250002766,
+        "judge": 1.5494092909998471
+      },
+      "tokens": {
+        "answer_prompt": 1476,
+        "answer_completion": 147,
+        "judge_prompt": 1738,
+        "judge_completion": 128
+      },
+      "recall_at_1": 0.5,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer accurately reflects the information provided in the passages. The accuracy of the HX-200 humidity probe is correctly stated as plus or minus 2% between 10 and 90% relative humidity, and plus or minus 3% outside that range, which matches the technical specifications in passage 2. The maintenance schedule is also correctly described, with calibration checks every 12 months and replacement every 5 years, as stated in passage 1. The additional detail about replacing the probe earlier in certain environments is also supported by passage 1.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "hx-12",
+      "type": "keyword",
+      "question": "The HX-200 shows E17 and relay 2 is configured as an alarm. What is wrong and what does the relay do?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The HX-200 shows E17, which indicates that the supply voltage is below 20 V. In this case, relay 2, configured as an alarm output, switches to alarm mode and the display flashes the error code.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.18021554100005233,
+        "answer": 1.9907724590002545,
+        "judge": 1.4885406250000415
+      },
+      "tokens": {
+        "answer_prompt": 1483,
+        "answer_completion": 119,
+        "judge_prompt": 1723,
+        "judge_completion": 90
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer accurately states that E17 indicates the supply voltage is below 20 V, which is supported by passage [1]. It also correctly describes that relay 2 switches to alarm mode and the display flashes the error code, aligning with the reference answer. The response is directly relevant to the question, addressing both what is wrong and what the relay does.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-01",
+      "type": "fact",
+      "question": "What was Brightline's EBITDA in 2024, and what share of revenue was it?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Brightline's EBITDA in 2024 was EUR 7.3 million, which was 15% of revenue.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.23581400000011854,
+        "answer": 1.514834707999853,
+        "judge": 1.2843358750001244
+      },
+      "tokens": {
+        "answer_prompt": 1279,
+        "answer_completion": 67,
+        "judge_prompt": 1480,
+        "judge_completion": 85
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [2], which states that Brightline's EBITDA in 2024 was EUR 7.3 million and that it represented 15% of revenue. The answer directly addresses the question by providing both the EBITDA figure and its share of revenue, matching the reference answer exactly.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-02",
+      "type": "fact",
+      "question": "How much revenue did Brightline make in the United Kingdom in 2024?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "Brightline made EUR 6.3 million in revenue in the United Kingdom in 2024.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.18184645900009855,
+        "answer": 1.4956123329998263,
+        "judge": 1.5792974159999176
+      },
+      "tokens": {
+        "answer_prompt": 1381,
+        "answer_completion": 69,
+        "judge_prompt": 1571,
+        "judge_completion": 84
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [2], which states that Brightline's revenue in the United Kingdom was EUR 6.3 million. The answer directly addresses the question about revenue in the UK for 2024 and matches the reference answer exactly. There are no unsupported claims or irrelevant information included.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-03",
+      "type": "fact",
+      "question": "How much did Fleetsight revenue grow in 2024?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Fleetsight revenue grew by 74% to EUR 13.0 million in 2024.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.2738033330001599,
+        "answer": 1.5855475419998584,
+        "judge": 1.2232453329997952
+      },
+      "tokens": {
+        "answer_prompt": 1378,
+        "answer_completion": 79,
+        "judge_prompt": 1575,
+        "judge_completion": 78
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [2], which states that Fleetsight's revenue grew by 74% to EUR 13.0 million. The answer directly addresses the question about Fleetsight's revenue growth in 2024 and matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-04",
+      "type": "fact",
+      "question": "When did Brightline stop selling on-premises licences to new customers?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "Brightline stopped selling on-premises licences to new customers from 1 September 2024.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.27470841599961204,
+        "answer": 1.275604000000385,
+        "judge": 1.1712157080000907
+      },
+      "tokens": {
+        "answer_prompt": 1579,
+        "answer_completion": 53,
+        "judge_prompt": 1767,
+        "judge_completion": 73
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage 1, which states that Brightline stopped selling on-premises licences to new customers from 1 September 2024. The answer directly addresses the question and matches the reference answer exactly, providing the correct date.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-05",
+      "type": "fact",
+      "question": "How many employees did Brightline have at the end of 2024, and what share works in research and development?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "At the end of 2024, Brightline had 412 employees, of whom 46% work in research and development.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.17610962500020833,
+        "answer": 1.476336917000026,
+        "judge": 1.269870790999903
+      },
+      "tokens": {
+        "answer_prompt": 1284,
+        "answer_completion": 73,
+        "judge_prompt": 1487,
+        "judge_completion": 73
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, which state that Brightline had 412 employees at the end of 2024, with 46% working in research and development. The answer directly addresses the question and matches the reference answer in terms of the facts provided.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-06",
+      "type": "fact",
+      "question": "What revenue does Brightline expect for 2025?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "For 2025, the company expects revenue between EUR 58 and 61 million.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.532032000000072,
+        "answer": 1.3327624169996852,
+        "judge": 1.1857631660000152
+      },
+      "tokens": {
+        "answer_prompt": 1376,
+        "answer_completion": 62,
+        "judge_prompt": 1566,
+        "judge_completion": 74
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [3], which states that Brightline expects revenue between EUR 58 and 61 million for 2025. The answer directly addresses the question and matches the reference answer exactly, providing the expected revenue range for 2025 as asked.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-07",
+      "type": "keyword",
+      "question": "When was Brightline's ISO/IEC 27001 certification renewed?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Brightline's ISO/IEC 27001 certification was renewed in October 2024.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.18804487499983225,
+        "answer": 1.0922351250001157,
+        "judge": 1.1409045840000545
+      },
+      "tokens": {
+        "answer_prompt": 1478,
+        "answer_completion": 51,
+        "judge_prompt": 1663,
+        "judge_completion": 68
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.25,
+      "ndcg_at_k": 0.43067655807339306,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [4], which explicitly states that Brightline's ISO/IEC 27001 certification was renewed in October 2024. The answer directly addresses the question and provides the correct information as per the reference answer.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-08",
+      "type": "fact",
+      "question": "Does Brightline hedge its currency exposure?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "No, Brightline does not currently hedge its currency exposure.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1654870839997784,
+        "answer": 0.8966762909999488,
+        "judge": 1.2990085829997042
+      },
+      "tokens": {
+        "answer_prompt": 1414,
+        "answer_completion": 37,
+        "judge_prompt": 1600,
+        "judge_completion": 68
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [2], which explicitly states that the company does not currently hedge its currency exposure. The answer directly addresses the question and matches the reference answer, which also states that Brightline does not hedge its currency exposure.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-09",
+      "type": "fact",
+      "question": "How many existing Shelfwise licence customers moved to the cloud version in 2024?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "9 existing licence customers moved to the cloud version in 2024.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1589925419998508,
+        "answer": 1.1767762909998964,
+        "judge": 1.3009657500001595
+      },
+      "tokens": {
+        "answer_prompt": 1347,
+        "answer_completion": 56,
+        "judge_prompt": 1525,
+        "judge_completion": 80
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [1], which states that 9 existing Shelfwise licence customers moved to the cloud version during the year 2024. The answer directly addresses the question and provides the exact number requested. It also matches the reference answer perfectly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "ar-10",
+      "type": "fact",
+      "question": "What share of Brightline's revenue comes from its ten largest customers?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "29% of revenue comes from Brightline's ten largest customers.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.16951266600017334,
+        "answer": 1.0582355839997035,
+        "judge": 1.330479582999942
+      },
+      "tokens": {
+        "answer_prompt": 1379,
+        "answer_completion": 41,
+        "judge_prompt": 1557,
+        "judge_completion": 73
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6309297535714575,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [2], which states that the ten largest customers account for 29% of revenue. The answer directly addresses the question about the share of revenue from the ten largest customers, and it matches the reference answer exactly.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-01",
+      "type": "fact",
+      "question": "What is the maximum hotel rate per night in London?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The maximum hotel rate per night in London is EUR 250.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.18666833299994323,
+        "answer": 1.209117249999963,
+        "judge": 1.3224496249999902
+      },
+      "tokens": {
+        "answer_prompt": 1425,
+        "answer_completion": 51,
+        "judge_prompt": 1610,
+        "judge_completion": 82
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer correctly states that the maximum hotel rate per night in London is EUR 250, which is directly supported by passage [1]. The answer is fully relevant to the question, as it directly addresses the query about the hotel rate in London. Additionally, the answer matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-02",
+      "type": "fact",
+      "question": "When is business class allowed on flights?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Business class is allowed only for flights with a scheduled duration of more than 8 hours.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1967874590000065,
+        "answer": 1.2799937499999032,
+        "judge": 1.2827794169998015
+      },
+      "tokens": {
+        "answer_prompt": 1408,
+        "answer_completion": 52,
+        "judge_prompt": 1605,
+        "judge_completion": 72
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [1], which states that business class is allowed only for flights with a scheduled duration of more than 8 hours. The answer directly addresses the question and matches the reference answer exactly, providing the correct information.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-03",
+      "type": "fact",
+      "question": "Who must approve a business trip that costs more than EUR 5,000?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The Chief Financial Officer must approve a business trip that costs more than EUR 5,000.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.18800412500013408,
+        "answer": 1.3449234999998225,
+        "judge": 1.1220409170000494
+      },
+      "tokens": {
+        "answer_prompt": 1286,
+        "answer_completion": 56,
+        "judge_prompt": 1476,
+        "judge_completion": 70
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [3], which states that trips with an estimated total cost above EUR 5,000 require the approval of the Chief Financial Officer. The answer directly addresses the question and matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-04",
+      "type": "fact",
+      "question": "What is the daily meal allowance for trips outside Europe?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The daily meal allowance for trips outside Europe is EUR 80.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.20171770799970545,
+        "answer": 1.3092970000002424,
+        "judge": 1.3055387910003446
+      },
+      "tokens": {
+        "answer_prompt": 1425,
+        "answer_completion": 54,
+        "judge_prompt": 1612,
+        "judge_completion": 70
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by passage [1], which states that meals during business trips are reimbursed up to EUR 80 per day outside Europe. The answer directly addresses the question and matches the reference answer, providing the correct information about the meal allowance.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-05",
+      "type": "fact",
+      "question": "How much is reimbursed per kilometre for using a private car?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "EUR 0.42 per kilometre",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1921851670003889,
+        "answer": 1.2010316659998352,
+        "judge": 1.5244138749999365
+      },
+      "tokens": {
+        "answer_prompt": 1428,
+        "answer_completion": 53,
+        "judge_prompt": 1611,
+        "judge_completion": 89
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer states that the reimbursement rate for using a private car is EUR 0.42 per kilometre, which is directly supported by passage [1]. The answer is fully relevant to the question, as it directly addresses the reimbursement rate per kilometre for using a private car. Additionally, the answer matches the reference answer exactly, confirming its correctness.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-06",
+      "type": "fact",
+      "question": "What is the deadline for submitting expense reports?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "Expense reports must be submitted in the expense tool within 30 days of the end of the trip.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1717902079999476,
+        "answer": 1.3145938339998793,
+        "judge": 1.4873244169998543
+      },
+      "tokens": {
+        "answer_prompt": 1409,
+        "answer_completion": 56,
+        "judge_prompt": 1605,
+        "judge_completion": 81
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages, specifically passage [1], which states that expense reports must be submitted within 30 days of the end of the trip. The answer directly addresses the question about the deadline for submitting expense reports and matches the reference answer exactly. Therefore, it is both relevant and correct.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-07",
+      "type": "fact",
+      "question": "What is the maximum value of a gift to a client?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The maximum value of a gift to a client is EUR 75.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.15713441700017938,
+        "answer": 1.2728854169999977,
+        "judge": 1.4003507499996886
+      },
+      "tokens": {
+        "answer_prompt": 1426,
+        "answer_completion": 51,
+        "judge_prompt": 1610,
+        "judge_completion": 73
+      },
+      "recall_at_1": 1.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer correctly states that the maximum value of a gift to a client is EUR 75, which is directly supported by passage [1]. The answer is fully relevant to the question asked and matches the reference answer exactly, providing the correct information without any additional unsupported details.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "te-08",
+      "type": "multi_page",
+      "question": "I am taking a client to dinner during a trip to Germany. What is the spending limit, and is wine reimbursed?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The spending limit for client entertainment during a trip to Germany is EUR 100 per guest. Alcoholic drinks, including wine, are not reimbursed, except during client entertainment approved under section 7.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.2140794580000147,
+        "answer": 2.063879416999953,
+        "judge": 1.7847442500001307
+      },
+      "tokens": {
+        "answer_prompt": 1439,
+        "answer_completion": 103,
+        "judge_prompt": 1666,
+        "judge_completion": 109
+      },
+      "recall_at_1": 0.5,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 1.0,
+      "judgement": {
+        "explanation": "The answer correctly states the spending limit of EUR 100 per guest for client entertainment, which is supported by passage [2]. It also accurately mentions that alcoholic drinks are reimbursed only during approved client entertainment, aligning with passage [1]. The answer is relevant as it directly addresses the question about the spending limit and reimbursement of wine. It matches the reference answer in terms of correctness, providing the same information about the spending limit and conditions for alcohol reimbursement.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "md-01",
+      "type": "multi_doc",
+      "question": "Compare the invoice payment terms of the Calder Freight and Orvieto Foods agreements.",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The invoice payment terms for Calder Freight and Orvieto Foods agreements differ in their payment periods and conditions. Calder Freight must pay invoices within forty-five (45) days of the invoice date, while Orvieto Foods has a longer payment period of sixty (60) days for their invoices.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.20139562500025932,
+        "answer": 3.644797375000053,
+        "judge": 1.5350462080000398
+      },
+      "tokens": {
+        "answer_prompt": 1725,
+        "answer_completion": 111,
+        "judge_prompt": 1966,
+        "judge_completion": 89
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.3333333333333333,
+      "ndcg_at_k": 0.5437713091520254,
+      "judgement": {
+        "explanation": "The answer accurately states the payment terms for both Calder Freight and Orvieto Foods as found in the passages: Calder Freight pays within 45 days and Orvieto Foods within 60 days. This matches the reference answer. The claims are fully supported by the passages, and the answer directly addresses the question by comparing the payment terms of both agreements.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "md-02",
+      "type": "multi_doc",
+      "question": "Brightline keeps supporting existing on-premises licence customers until their contracts end. When does the initial term of the Orvieto Foods licence end?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The initial term of the Orvieto Foods licence ends on 31 December 2025.",
+      "refused": false,
+      "quotes": 1,
+      "quotes_located": 1,
+      "latency_s": {
+        "retrieval": 0.1713181660002192,
+        "answer": 1.2793132090000654,
+        "judge": 1.5986877919999642
+      },
+      "tokens": {
+        "answer_prompt": 1594,
+        "answer_completion": 61,
+        "judge_prompt": 1808,
+        "judge_completion": 103
+      },
+      "recall_at_1": 0.5,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "ndcg_at_k": 0.9197207891481876,
+      "judgement": {
+        "explanation": "The answer correctly states that the initial term of the Orvieto Foods licence ends on 31 December 2025, which is supported by the passage indicating the agreement starts on 1 January 2024 and has a 24-month initial term. This matches the reference answer, which also specifies the same end date. The answer is directly relevant to the question asked, addressing the specific end date of the initial term.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "md-03",
+      "type": "multi_doc",
+      "question": "Which Brightline products do Calder Freight and Orvieto Foods use?",
+      "answerable": true,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "Calder Freight uses the Fleetsight route analytics platform, while Orvieto Foods uses the Shelfwise demand planning software.",
+      "refused": false,
+      "quotes": 2,
+      "quotes_located": 2,
+      "latency_s": {
+        "retrieval": 0.2831399159999819,
+        "answer": 1.7161599589999241,
+        "judge": 1.6020500829999946
+      },
+      "tokens": {
+        "answer_prompt": 1450,
+        "answer_completion": 111,
+        "judge_prompt": 1659,
+        "judge_completion": 98
+      },
+      "recall_at_1": 0.0,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 0.5,
+      "ndcg_at_k": 0.6934264036172708,
+      "judgement": {
+        "explanation": "The answer is fully supported by the passages: Calder Freight uses Fleetsight as per passage [2], and Orvieto Foods uses Shelfwise as per passage [3]. The answer directly addresses the question by stating which Brightline products each company uses. It also matches the reference answer in terms of correctness, providing the same information about the products used by Calder Freight and Orvieto Foods.",
+        "faithfulness": 5,
+        "relevance": 5,
+        "correctness": 5
+      }
+    },
+    {
+      "id": "un-01",
+      "type": "unanswerable",
+      "question": "What is the list price of the HX-200 controller?",
+      "answerable": false,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        }
+      ],
+      "answer": "The passages do not contain information regarding the list price of the HX-200 controller.",
+      "refused": true,
+      "quotes": 0,
+      "quotes_located": 0,
+      "latency_s": {
+        "retrieval": 0.18244766699990578,
+        "answer": 0.9067819159999999
+      },
+      "tokens": {
+        "answer_prompt": 1468,
+        "answer_completion": 24
+      },
+      "judgement": null
+    },
+    {
+      "id": "un-02",
+      "type": "unanswerable",
+      "question": "Who is the CEO of Calder Freight?",
+      "answerable": false,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The passages do not contain information about the CEO of Calder Freight.",
+      "refused": true,
+      "quotes": 0,
+      "quotes_located": 0,
+      "latency_s": {
+        "retrieval": 0.19252562500014392,
+        "answer": 0.9264735410001776
+      },
+      "tokens": {
+        "answer_prompt": 1361,
+        "answer_completion": 20
+      },
+      "judgement": null
+    },
+    {
+      "id": "un-03",
+      "type": "unanswerable",
+      "question": "What was Brightline's revenue in 2022?",
+      "answerable": false,
+      "retrieved": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The passages do not contain Brightline's revenue for 2022.",
+      "refused": true,
+      "quotes": 0,
+      "quotes_located": 0,
+      "latency_s": {
+        "retrieval": 0.16761766599984185,
+        "answer": 0.8050107499998376
+      },
+      "tokens": {
+        "answer_prompt": 1376,
+        "answer_completion": 21
+      },
+      "judgement": null
+    },
+    {
+      "id": "un-04",
+      "type": "unanswerable",
+      "question": "How many days of paid vacation do Brightline employees get?",
+      "answerable": false,
+      "retrieved": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        },
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "The passages provided do not contain information about the number of days of paid vacation that Brightline employees receive.",
+      "refused": true,
+      "quotes": 0,
+      "quotes_located": 0,
+      "latency_s": {
+        "retrieval": 0.1854564999998729,
+        "answer": 1.2581175420000363
+      },
+      "tokens": {
+        "answer_prompt": 1369,
+        "answer_completion": 28
+      },
+      "judgement": null
+    },
+    {
+      "id": "un-05",
+      "type": "unanswerable",
+      "question": "What is the maximum operating altitude of the HX-200?",
+      "answerable": false,
+      "retrieved": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 4
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 2
+        },
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 3
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The passages do not contain information about the maximum operating altitude of the HX-200.",
+      "refused": true,
+      "quotes": 0,
+      "quotes_located": 0,
+      "latency_s": {
+        "retrieval": 0.22347474999969563,
+        "answer": 1.1039632920001168
+      },
+      "tokens": {
+        "answer_prompt": 1450,
+        "answer_completion": 24
+      },
+      "judgement": null
+    },
+    {
+      "id": "un-06",
+      "type": "unanswerable",
+      "question": "What fee does Calder Freight pay if it terminates the agreement early for convenience?",
+      "answerable": false,
+      "retrieved": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 3
+        }
+      ],
+      "answer": "The passages do not specify any fee that Calder Freight would pay if it terminates the agreement early for convenience. They only outline termination conditions related to material breaches and service uptime.",
+      "refused": true,
+      "quotes": 0,
+      "quotes_located": 0,
+      "latency_s": {
+        "retrieval": 0.19732691699982752,
+        "answer": 1.0808920829999806
+      },
+      "tokens": {
+        "answer_prompt": 1727,
+        "answer_completion": 42
+      },
+      "judgement": null
+    },
+    {
+      "id": "un-07",
+      "type": "unanswerable",
+      "question": "Which cloud provider hosts the Shelfwise cloud subscription?",
+      "answerable": false,
+      "retrieved": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 1
+        }
+      ],
+      "answer": "The passages do not specify which cloud provider hosts the Shelfwise cloud subscription.",
+      "refused": true,
+      "quotes": 0,
+      "quotes_located": 0,
+      "latency_s": {
+        "retrieval": 0.22887541699992653,
+        "answer": 0.889841250000245
+      },
+      "tokens": {
+        "answer_prompt": 1724,
+        "answer_completion": 22
+      },
+      "judgement": null
+    }
+  ]
+}

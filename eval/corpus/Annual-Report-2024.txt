@@ -1,0 +1,39 @@
+BRIGHTLINE ANALYTICS S.R.L.
+Annual Report 2024
+
+Letter from the Chief Executive Officer
+2024 was the year in which Brightline Analytics became a platform company. Revenue grew by 31% to EUR 48.6 million, and for the first time more than half of it came from recurring subscriptions. We signed 37 new enterprise customers, among them our first two customers in the logistics sector in the United Kingdom, and we opened an office in Munich to serve the German-speaking markets.
+We also made difficult choices. We stopped selling on-premises licences to new customers from 1 September 2024, so that the whole team can focus on our cloud products. Existing licence customers will continue to receive support until the end of their contracts.
+I want to thank our 412 employees for their work, and our customers for their trust.
+Giulia Ferraris, Chief Executive Officer
+--- page break ---
+Financial highlights
+Revenue: EUR 48.6 million (2023: EUR 37.1 million), an increase of 31%.
+Recurring revenue (subscriptions and maintenance): EUR 26.9 million, 55% of total revenue (2023: 44%).
+Gross margin: 68% (2023: 63%).
+EBITDA: EUR 7.3 million, 15% of revenue (2023: EUR 4.1 million).
+Net profit: EUR 3.2 million (2023: EUR 1.4 million).
+Cash and cash equivalents at 31 December 2024: EUR 21.4 million, with no financial debt.
+Research and development expenses: EUR 9.8 million, 20% of revenue.
+
+Revenue by region
+Italy: EUR 27.2 million (56%).
+Rest of Europe: EUR 15.1 million (31%), of which the United Kingdom EUR 6.3 million and Germany EUR 4.9 million.
+Rest of the world: EUR 6.3 million (13%).
+--- page break ---
+Products
+Fleetsight, our route analytics platform for transport and logistics companies, grew to 61 customers and was the fastest-growing product, with revenue up 74% to EUR 13.0 million.
+Shelfwise, our demand planning software for food and consumer goods manufacturers, generated EUR 21.5 million. Shelfwise is now also offered as a cloud subscription, and 9 existing licence customers moved to the cloud version during the year.
+Gridpulse, our energy consumption analytics product launched in March 2024, signed its first 12 customers.
+
+People
+At 31 December 2024 the company had 412 employees (2023: 338), of whom 46% work in research and development. Voluntary staff turnover was 9.5%. Women hold 41% of management positions.
+--- page break ---
+Main risks
+Customer concentration: the ten largest customers account for 29% of revenue. No single customer accounts for more than 6%.
+Talent: competition for software engineers remains strong, especially in Milan and Munich. We introduced an employee share plan in 2024 to retain key people.
+Information security: a security incident could damage our reputation and our customers. The company holds ISO/IEC 27001 certification, renewed in October 2024, and runs an external penetration test twice a year.
+Currency: 13% of revenue is in British pounds and US dollars; the company does not currently hedge this exposure.
+
+Outlook for 2025
+For 2025 the company expects revenue between EUR 58 and 61 million, with recurring revenue above 60% of the total. We plan to hire around 90 people, mainly in engineering and customer success, and to open a sales office in Madrid in the second half of the year.

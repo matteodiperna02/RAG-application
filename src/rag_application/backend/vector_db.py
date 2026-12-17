@@ -31,6 +31,11 @@ def point_id(doc_id: str, chunk_index: int) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{chunk_index}"))
 
 
+def chunk_payload(doc_id: str, source: str, chunk_index: int, page: int | None, text: str) -> dict:
+    """The payload stored with each chunk (docs/interfaces.md § 4)."""
+    return {"doc_id": doc_id, "source": source, "chunk_index": chunk_index, "page": page, "text": text}
+
+
 def stale_points_filter(doc_id: str, source: str, replace: bool) -> Filter:
     """Points to remove before storing document `doc_id`, named `source` (ADR-0012).
 

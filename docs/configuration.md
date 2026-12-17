@@ -17,6 +17,9 @@ All settings live in [src/rag_application/config.py](../src/rag_application/conf
 | `RAG_UPLOADS_DIR` | no | `uploads` | UI | Folder where uploaded PDFs are saved, each as `<doc_id>/<file name>` (`doc_id` = SHA-256 of the file). Relative paths are resolved from the folder Streamlit is started in. |
 | `QDRANT_TEST_URL` | no | `http://localhost:6333` | tests | Qdrant used by the integration tests (on temporary `test_*` collections). |
 | `RUN_OPENAI_TESTS` | no | unset | tests | `1` runs the paid tests marked `openai`, with the real `OPENAI_API_KEY`. |
+| `RUN_EVAL` | no | unset | tests | `1` runs the paid evaluation suite (marker `eval`) ([development.md § 7](development.md#7-evaluation)). |
+| `RAG_EVAL_COLLECTION` | no | `eval_corpus` | evaluation | Qdrant collection for the evaluation corpus. **Deleted and recreated** on every run: never point it at real data. |
+| `RAG_EVAL_JUDGE_MODEL` | no | `gpt-4o` | evaluation | Model that grades answers. Changing it makes reports incomparable with the baseline. |
 
 Minimal `.env`:
 
@@ -42,6 +45,7 @@ The Inngest SDK reads its own variables too (for example `INNGEST_EVENT_KEY`, `I
 | `CHUNK_OVERLAP` | `200` | Tokens shared by consecutive chunks. Takes effect for documents ingested afterwards. |
 | `EMBED_BATCH_SIZE` | `100` | Chunks per OpenAI embeddings request, per Qdrant upsert and per `embed-and-upsert-N` step. Limits: OpenAI 2048 inputs and 300k tokens per request; Qdrant 32 MB per request (about 100 vectors of 3072 floats take a few MB). Lower it if you hit rate limits. |
 | `DEFAULT_TOP_K` | `5` | Default passages per question, for the event and the UI slider. |
+| `EVAL_TOP_K` | `DEFAULT_TOP_K` | Passages per question in an evaluation run, unless `--top-k` is given. |
 
 ---
 

@@ -169,3 +169,21 @@ def test_answer_format_roundtrip_with_attach_quotes():
     attach_quotes(cits, evidence)
     assert answer == "Yes."
     assert cits[1].quotes == ["Passage 2."]
+
+
+def test_llm_request_body_is_what_the_query_function_sends():
+    """Shared by `llm-answer` and the evaluation suite (rag_application/evaluation/runner.py)."""
+    from rag_application.backend.answer import ANSWER_FORMAT, SYSTEM_PROMPT, build_user_prompt, llm_request_body
+    from rag_application.config import LLM_MAX_TOKENS, LLM_TEMPERATURE
+
+    citations = [RAGCitation(source="a.pdf", page=1, text="Alpha.")]
+    body = llm_request_body("Q?", citations)
+    assert body == {
+        "max_tokens": LLM_MAX_TOKENS,
+        "temperature": LLM_TEMPERATURE,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": build_user_prompt("Q?", citations)},
+        ],
+        "response_format": ANSWER_FORMAT,
+    }

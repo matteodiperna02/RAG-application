@@ -112,6 +112,7 @@ uv run pytest
 | `uv run pytest tests/unit/test_evidence.py -k hyphen` | one file, tests whose name matches | — |
 | `QDRANT_TEST_URL=http://localhost:6334 uv run pytest -m integration` | integration tests against another Qdrant | a second Qdrant |
 | `RUN_OPENAI_TESTS=1 uv run pytest -m openai` | the paid end-to-end test (a fraction of a cent) | a real key in `.env` |
+| `RUN_EVAL=1 uv run pytest -m eval` | the evaluation suite on the golden set, against `eval/baseline.json` ([§ 7](#7-evaluation)) | Qdrant and a real key in `.env`; well under one US dollar |
 
 The whole suite takes a few seconds (under 1 s without Qdrant). There is no CI: run it locally.
 
@@ -125,6 +126,7 @@ tests/
 │   ├── test_answer.py           prompt, answer JSON parsing, quote attachment (backend/answer.py)
 │   ├── test_chunking.py         load_and_chunk_pdf, its cache, file_sha256
 │   ├── test_embeddings.py       embed_texts batching, lazy OpenAI client
+│   ├── test_eval_*.py           evaluation: golden set and its PDFs, metrics, judge, runner, report, CLI
 │   ├── test_evidence.py         word normalization, matching, find_evidence, page rendering
 │   ├── test_functions.py        the three Inngest functions, run with the SDK's mocked runner
 │   ├── test_library.py          library keys, labels and question scope (ui/library.py)
@@ -138,8 +140,10 @@ tests/
 │   └── test_document_identity.py  KI-1 / KI-4 end to end: the real ingest function on a temporary collection
 ├── smoke/
 │   └── test_inngest_endpoint.py GET /api/inngest through FastAPI's TestClient
-└── e2e/
-    └── test_openai_roundtrip.py real embeddings + Qdrant (marker `openai`, skipped by default)
+├── e2e/
+│   └── test_openai_roundtrip.py real embeddings + Qdrant (marker `openai`, skipped by default)
+└── eval/
+    └── test_eval_suite.py       the full evaluation against the baseline (marker `eval`, skipped by default)
 ```
 
 ### 4.3 How the isolation works
@@ -248,7 +252,75 @@ The argument names match the installed SDK (`inngest` 0.5.20). `Throttle` takes 
 
 ---
 
-## 7. Git workflow
+## 7. Evaluation
+
+The test suite checks that the code does what it should; the evaluation measures **how well** the product answers. Run it before and after any change that can move answer quality: chunking, embeddings, search, prompt, model, top-k. Why it exists and how it was designed: [ADR-0015](adr/0015-offline-evaluation-suite.md), [optimization-analysis.md § 2](optimization-analysis.md#2-measure-first-retrieval-and-answer-evaluation).
+
+### 7.1 What it measures
+
+The golden set ([eval/golden_set.json](../eval/golden_set.json)) has 60 questions about five fictitious business documents in [eval/corpus/](../eval/corpus/) (two contracts with the same structure and different numbers, a product manual, an annual report, a travel policy). Each question lists the pages that answer it, with snippets copied from them, and a reference answer. Types: `fact`, `keyword` (contract numbers, error codes, part numbers), `multi_page`, `multi_doc` and `unanswerable`.
+
+A run indexes the corpus in its own collection (`eval_corpus`, recreated each time) with the product's chunking and embeddings, then asks every question through the same search, prompt and answer parsing as `RAG: Query PDF`, without Inngest.
+
+| Group | Metric | Meaning |
+|---|---|---|
+| `retrieval` | `recall_at_1`, `recall_at_k`, `mrr`, `ndcg_at_k` | Whether the expected pages are among the retrieved passages, and how high. Relevance is by page, so the numbers stay comparable when chunking changes. |
+| `answer` | `faithfulness`, `relevance`, `correctness` (0–1) | Scored by an LLM judge (`gpt-4o`, fixed rubric in `evaluation/judge.py`): claims supported by the passages; answers the question; agrees with the reference answer. |
+| `evidence` | `located_rate` | Share of the model's quotes that the UI's highlighter finds in the PDF. |
+| `refusal` | `correct_refusal_rate`, `false_refusal_rate` | Unanswerable questions answered with "not in the documents"; answerable ones wrongly refused. An answer counts as a refusal when it quotes nothing. |
+| `latency_s`, `tokens` | p50 / p95 seconds; mean tokens | Retrieval and answer time per question; answer tokens; total judge tokens (evaluation cost only). |
+
+### 7.2 Commands
+
+Qdrant must be running and `.env` must hold a real `OPENAI_API_KEY`. A full run takes about 3 minutes and costs well under one US dollar, mostly for the judge; `--no-judge` makes it a few cents.
+
+| Command | What it does |
+|---|---|
+| `uv run python -m rag_application.evaluation validate` | Checks the golden set against the corpus. No network; also run by the unit tests. |
+| `uv run python -m rag_application.evaluation run` | Full run; writes `eval/results/<date>-<git sha>[-dirty].json` and prints the summary. |
+| `... run --no-judge` | Retrieval, evidence, refusal, latency only. |
+| `... run --only msa-01,hx-02` | A few items, for quick checks while developing. |
+| `... run --top-k 10` | Another top-k (the report records it; compare only runs with the same one). |
+| `uv run python -m rag_application.evaluation compare A.json B.json` | Side-by-side table, with what got better or worse. |
+| `uv run python -m rag_application.evaluation check [REPORT.json]` | Exit code 1 if a quality metric is worse than [eval/baseline.json](../eval/baseline.json) by more than its tolerance. |
+| `RUN_EVAL=1 uv run pytest -m eval` | The same run as a test: fails on errors or on a regression against the baseline. |
+
+Reports in `eval/results/` are git-ignored. Only the reviewed baseline is committed.
+
+### 7.3 Baseline (version 0.3.0)
+
+Recorded on 2026-12-17 with `text-embedding-3-large`, `gpt-4o-mini`, chunks of 1000 tokens, top-k 5, judge `gpt-4o`. Two identical runs gave identical quality metrics.
+
+| Metric | Value | Reading |
+|---|---|---|
+| `retrieval.recall_at_1` | 0.396 | The best passage is from the right page for only 4 questions in 10. |
+| `retrieval.mrr` | 0.682 | The right page is usually 1st or 2nd, often 3rd. |
+| `retrieval.ndcg_at_k` | 0.763 | |
+| `retrieval.recall_at_k` | 1.000 | Saturated: the corpus has 19 chunks, so top 5 almost always includes the right page. |
+| `answer.faithfulness` / `relevance` / `correctness` | 1.000 / 1.000 / 1.000 | Saturated on this set: once the right page is retrieved, `gpt-4o-mini` answers correctly. |
+| `evidence.located_rate` | 1.000 | |
+| `refusal.correct_refusal_rate` / `false_refusal_rate` | 1.000 / 0.000 | |
+| `latency_s.retrieval_p50` / `answer_p50` | ~0.2 s / ~1.4 s | Embedding + search outside Inngest; one `gpt-4o-mini` call. |
+| `tokens.answer_prompt_mean` | ~1515 | Five 1000-token passages, mostly. |
+
+**What it tells us.** On this corpus the weak point is the **ranking** (`recall_at_1`, `mrr`), which is what hybrid search and reranking address ([optimization-analysis.md § 3](optimization-analysis.md#3-better-vector-search-and-retrieval-quality)). Saturated metrics can't show an improvement, only a regression: to measure answer quality and `recall_at_k`, the golden set has to grow, with more and longer documents (several chunks per page) and harder questions. Grow it before changing the chunking (§ 3.3 of the analysis), whose effects show only with many chunks.
+
+### 7.4 Changing the golden set or the corpus
+
+1. Edit [eval/corpus/](../eval/corpus/) (pages separated by a line `--- page break ---`; a page must fit on one A4 page at 10 pt) or [eval/golden_set.json](../eval/golden_set.json).
+2. A reference answer holds **only what the question asks for**: the judge treats anything else in it as required and marks answers that leave it out as incomplete.
+3. Each snippet must be copied verbatim from the page it names. `validate` and `uv run pytest tests/unit/test_eval_dataset.py` check it, also in the generated PDF.
+4. Any change to these files changes the report's `dataset_fingerprint`: earlier reports and the baseline are no longer comparable. Record a new baseline: run twice, check that the two runs agree, review the items with low scores (`items[].judgement.explanation` in the report), then copy the report to `eval/baseline.json` in the same commit.
+
+The same applies to a change of the judge model or of its rubric (bump `JUDGE_RUBRIC_VERSION` in `evaluation/judge.py`).
+
+### 7.5 When a change is accepted
+
+A change to retrieval or answering is merged only if `check` reports no regression and the change improves at least one metric, or saves cost or latency with no regression. Put the `compare` table in the pull request. When the new numbers become the reference, replace `eval/baseline.json` in the same commit.
+
+---
+
+## 8. Git workflow
 
 - Branch from `main` for each change; keep commits focused, with an imperative subject line.
 - Never commit `.env`, `qdrant_storage/`, `uploads/` or `__pycache__/` (already in `.gitignore`).

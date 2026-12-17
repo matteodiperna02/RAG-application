@@ -4,11 +4,17 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+- **Offline evaluation** ([ADR-0015](docs/adr/0015-offline-evaluation-suite.md), [docs/development.md § 7](docs/development.md#7-evaluation)): package `rag_application.evaluation` with a CLI (`run`, `compare`, `check`, `validate`); a fictitious five-document corpus and a 60-question golden set in `eval/`; metrics for retrieval (recall@1, recall@k, MRR, nDCG by page), answers (faithfulness, relevance, correctness from an LLM judge), evidence location, refusals, latency and tokens; JSON reports in `eval/results/` (git-ignored) and the 0.3.0 baseline in `eval/baseline.json`.
+- Pytest marker `eval` (paid, enabled by `RUN_EVAL=1`); settings `RAG_EVAL_COLLECTION`, `RAG_EVAL_JUDGE_MODEL`, `EVAL_TOP_K`.
+- [docs/optimization-analysis.md](docs/optimization-analysis.md): what can be optimized (retrieval quality, ingestion, latency, cost, cloud and multi-tenant architecture, security, licensing) and how, with a prioritized plan.
+
 ### Changed
+- `backend/answer.llm_request_body()` and `backend/vector_db.chunk_payload()` hold the LLM request and the chunk payload, previously written inline in the Inngest functions, so the evaluation uses exactly the same ones. Behaviour is unchanged.
 - Documentation describes the product as a SaaS whose current release is the single-tenant core; references to the external tutorial and its transcript (`docs/reference/transcription.md`, removed) are gone, and examples no longer use personal paths.
 
-### Added
-- [docs/optimization-analysis.md](docs/optimization-analysis.md): what can be optimized (retrieval quality, ingestion, latency, cost, cloud and multi-tenant architecture, security, licensing) and how, with a prioritized plan.
+### Fixed
+- Paid tests (`RUN_OPENAI_TESTS=1`, `RUN_EVAL=1`) were skipped when the key was only in `.env`, contrary to their documentation: `tests/conftest.py` now reads it from `.env` too, without loading `.env` into the environment.
 
 ## [0.3.0] - 2026-12-13
 

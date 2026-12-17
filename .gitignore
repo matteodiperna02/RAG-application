@@ -23,3 +23,7 @@ htmlcov/
 
 # logs written by start.sh
 logs/
+
+# evaluation reports (the reviewed baseline is eval/baseline.json, committed)
+eval/results/*
+!eval/results/.gitkeep

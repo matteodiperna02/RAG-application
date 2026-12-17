@@ -93,6 +93,9 @@ More detail on each technology: [Inngest](technologies/inngest.md) · [Qdrant](t
 | `SKIPPED … Qdrant not reachable at http://localhost:6333` | Qdrant isn't running; integration tests are skipped, not failed. | `docker start qdrantRagDb`, or point `QDRANT_TEST_URL` at another Qdrant. |
 | `SocketBlockedError: A test tried to use socket…` | A unit test reached the network. Sockets are blocked except for `integration` tests (localhost only). | Fake the call (`fake_openai`, `monkeypatch` on `requests.get`), or mark the test `integration` if it needs a local server. |
 | `SKIPPED … calls the real OpenAI API` | Paid tests run only on request. | `RUN_OPENAI_TESTS=1 uv run pytest -m openai`, with a real key in `.env`. |
+| `SKIPPED … paid evaluation suite` | The evaluation runs only on request. | `RUN_EVAL=1 uv run pytest -m eval`, or `uv run python -m rag_application.evaluation run` ([development.md § 7](development.md#7-evaluation)). |
+| `test_golden_set_is_consistent` fails | A snippet in `eval/golden_set.json` isn't on the page it names, or the corpus changed. | Run `uv run python -m rag_application.evaluation validate` and fix the item it names. |
+| The eval test fails with `dataset_fingerprint differs` | The corpus, golden set or judge changed since the baseline. | Record a new baseline ([development.md § 7.4](development.md#74-changing-the-golden-set-or-the-corpus)). |
 | `test_user_prompt_snapshot` fails | The prompt in `backend/answer.py` changed. | If the change is intended, update the expected string in the test. |
 | `test_point_id_known_value` fails | The point ID formula changed: documents already stored would get new IDs on re-ingestion. | Revert, or plan a migration (delete and re-ingest every document). |
 | Leftover `test_*` collections in the Qdrant dashboard | A test run was killed before its cleanup. | They are deleted at the start of the next run that reaches Qdrant; or delete them from the dashboard. |

@@ -5,10 +5,10 @@ import inngest
 import inngest.fast_api
 from inngest.experimental import ai
 import os
-from rag_application.config import DEFAULT_TOP_K, EMBED_BATCH_SIZE, INNGEST_APP_ID, LLM_MAX_TOKENS, LLM_MODEL, LLM_TEMPERATURE
+from rag_application.config import DEFAULT_TOP_K, EMBED_BATCH_SIZE, INNGEST_APP_ID, LLM_MODEL
 from rag_application.backend.data_loader import embed_texts, file_sha256, load_and_chunk_pdf_cached
-from rag_application.backend.vector_db import QdrantStorage, point_id, scope_filter, stale_points_filter
-from rag_application.backend.answer import ANSWER_FORMAT, SYSTEM_PROMPT, attach_quotes, build_user_prompt, parse_answer
+from rag_application.backend.vector_db import QdrantStorage, chunk_payload, point_id, scope_filter, stale_points_filter
+from rag_application.backend.answer import attach_quotes, llm_request_body, parse_answer
 from rag_application.backend.custom_types import (
     RAGDeleteResult,
     RAGDocumentList,
@@ -67,10 +67,7 @@ async def rag_ingest_pdf(ctx: inngest.Context):
         end = min(start + plan.batch_size, plan.num_chunks)
         vecs = embed_texts(list(chunks[start:end]))
         ids = [point_id(plan.doc_id, i) for i in range(start, end)]
-        payloads = [
-            {"doc_id": plan.doc_id, "source": plan.source_name, "chunk_index": i, "page": pages[i], "text": chunks[i]}
-            for i in range(start, end)
-        ]
+        payloads = [chunk_payload(plan.doc_id, plan.source_name, i, pages[i], chunks[i]) for i in range(start, end)]
         QdrantStorage().upsert(ids, vecs, payloads)
         return RAGUpsertResult(ingested=end - start)
 
@@ -110,8 +107,6 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
 
     found = await ctx.step.run("embed-and-search", lambda: _search(question, top_k), output_type=RAGSearchResult)
 
-    user_content = build_user_prompt(question, found.citations)
-
     # adapter openai
     adapter = ai.openai.Adapter(
         auth_key=os.getenv("OPENAI_API_KEY"),
@@ -122,15 +117,7 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
     res = await ctx.step.ai.infer(
         "llm-answer", 
         adapter=adapter, 
-        body={
-            "max_tokens": LLM_MAX_TOKENS,
-            "temperature": LLM_TEMPERATURE,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_content}
-            ],
-            "response_format": ANSWER_FORMAT,
-        }
+        body=llm_request_body(question, found.citations),
     )
 
     answer, evidence = parse_answer(res["choices"][0]["message"]["content"])
