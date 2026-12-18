@@ -186,9 +186,15 @@ def test_failed_ingestion_leaves_old_version_and_is_discarded(collection, client
     res = mocked.trigger(main.rag_ingest_pdf, event, client)
     assert res.status is mocked.Status.FAILED
 
-    assert len(points(collection)) == 3 + 2  # the old version and one batch of the failed run
+    # The old version, whole, and the one batch that succeeded before the failure: 2 or 1 chunks,
+    # depending on which batch the runner executed first (parallel steps run in no fixed order)
+    stored = points(collection)
+    new_points = [p for p in stored if p.payload["doc_id"] != old["doc_id"]]
+    assert len(stored) - len(new_points) == 3
+    assert len(new_points) in (1, 2)
+    assert {p.payload["active"] for p in new_points} == {False}
     assert {c["doc_id"] for c in collection.search([1.0, 0.0, 0.0, 0.0], top_k=20)["citations"]} == {old["doc_id"]}
-    assert collection.discard_ingest("run-2") == 2
+    assert collection.discard_ingest("run-2") == len(new_points)
     assert {p.payload["doc_id"] for p in points(collection)} == {old["doc_id"]}
 
 
