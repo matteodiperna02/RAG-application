@@ -52,7 +52,8 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | Step `llm-answer` fails with 401 | Invalid or missing key passed to the adapter. | Fix `OPENAI_API_KEY` and restart uvicorn. |
 | A step `embed-and-upsert-N` fails with a 429 (rate limit) | Large PDF or many uploads at once exceed the OpenAI tokens-per-minute limit. | Nothing: Inngest retries only that batch, with backoff. If it keeps failing, lower `EMBED_BATCH_SIZE` or ingest fewer files at once. |
 | A step `embed-and-upsert-N` fails with `NonRetriableError: … changed during ingestion` | The PDF at `pdf_path` was modified while it was being ingested (for example a file outside `uploads/` sent by hand). | Ingest it again once the file has stopped changing. |
-| A document is missing from answers after a failed ingestion | `delete-old` had already removed its old version when a later step failed (KI-12). | Ingest the file again. |
+| A document is missing from answers after a failed ingestion | Not expected since 0.4.0: the old version stays until the new one is activated (ADR-0017). If the document was new, nothing of it is searchable. | Check the run's error in Inngest and ingest the file again. |
+| Ingest run output has `"superseded": true` | Another upload of the same document or name, started later, finished first and was kept (ADR-0017). | Nothing to do; ingest again if the earlier upload was the one you wanted. |
 | A second ingestion of the same name stays **Queued** | Expected: only one ingestion per `source_name` runs at a time. | Nothing: it starts when the first one ends. |
 | The UI says *no result after 1800s* for a very large PDF | The run is still going: the UI stops waiting, the run doesn't. | Follow the run in the Inngest dashboard; the chunks are stored when it completes. |
 | `npx: command not found` | Node.js not installed. | Install Node.js LTS. |

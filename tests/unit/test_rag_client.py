@@ -186,7 +186,7 @@ def sent(monkeypatch):
 
 def test_ingest_pdf_sends_absolute_path(sent, tmp_path, monkeypatch):
     calls, output = sent
-    output.update(doc_id="ab" * 32, source_name="doc.pdf", ingested=12, deleted=3)
+    output.update(doc_id="ab" * 32, source_name="doc.pdf", ingested=12, deleted=3, superseded=False)
     monkeypatch.chdir(tmp_path)
     assert rag_client.ingest_pdf(Path("doc.pdf"), source_name="doc.pdf") == output
     name, data = calls[0]
@@ -204,6 +204,7 @@ def test_ingest_pdf_sends_replace_false(sent, tmp_path):
 def test_ingest_pdf_missing_counts_are_zero(sent, tmp_path):
     out = rag_client.ingest_pdf(tmp_path / "x.pdf", source_name="x.pdf")
     assert out["ingested"] == 0 and out["deleted"] == 0
+    assert out["superseded"] is False
 
 
 def test_ask_sends_question_and_top_k(sent):

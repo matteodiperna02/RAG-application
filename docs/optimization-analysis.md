@@ -172,6 +172,8 @@ Items are ordered by expected impact on answer quality per unit of effort.
 | **Similarity threshold / dynamic k** | Passages unrelated to the question still sent to the model | None; needs calibration on the eval set |
 | **MMR or deduplication** | Near-duplicate passages from overlapping chunks | Negligible |
 
+> **Status: similarity threshold and deduplication implemented** on 2026-12-18 ([ADR-0018](adr/0018-quantization-threshold-dedup.md)). The threshold (cosine 0.20) keeps every relevant passage of the golden set and drops 60 % of the others. It doesn't detect out-of-scope questions, whose best passages score up to 0.54. Deduplication skips passages with ≥ 0.8 word overlap.
+
 Recommended order: query rewriting (it is also the conversation feature), then threshold and deduplication, then multi-query if the eval shows recall problems on broad questions.
 
 ### 3.6 Vector storage: dimensions and quantization
@@ -193,6 +195,8 @@ Recommended order: query rewriting (it is also the conversation feature), then t
 3. **Binary quantization** in Qdrant: 32× less RAM. Works well with high-dimensional OpenAI embeddings when combined with **oversampling and rescoring** (`QuantizationSearchParams(rescore=True, oversampling=2.0–3.0)`).
 4. **`text-embedding-3-small`** (1536 dims): several times cheaper per token at ingest, lower quality; decide with the eval set.
 
+> **Status: scalar quantization implemented** on 2026-12-18 ([ADR-0018](adr/0018-quantization-threshold-dedup.md)): int8, originals on disk, rescoring with 2× oversampling; `reindex --quantize` updates an existing collection in place. Reduced dimensions and binary quantization are still open (plan item 3.4).
+
 **Recommendation.** Keep `text-embedding-3-large`, add scalar quantization now (no re-index needed: it is a collection config update), and evaluate 1024 dimensions + binary quantization with rescoring at the next re-index.
 
 **Also:** a different embedding provider (Voyage, Cohere, open-source models such as BGE-M3, which also produces sparse vectors) is a valid option once the eval set exists. The choice should be driven by recall on the golden set and by data-processing terms, not by benchmarks on public datasets.
@@ -204,6 +208,8 @@ When the collection holds many tenants (§ 6.3), mark the tenant field as a tena
 ---
 
 ## 4. Ingestion pipeline
+
+> **Status: § 4.1, § 4.2 and § 4.3 implemented** on 2026-12-18 ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). Two choices differ from the plan below. First, the chunk store is a local folder (`chunks/<doc_id>.json`) behind three functions, ready to be moved to object storage with § 6.2. Second, overlapping ingestions of the same name aren't serialized: Inngest concurrency counts steps, so a per-name key would serialize a run's own batches. The ingestion started last wins instead. Flow control (§ 6.5, KI-8) and the shared Qdrant client (§ 5.1) were done at the same time. § 4.4 and § 4.5 are still open.
 
 ### 4.1 Parallel batches
 
@@ -238,6 +244,8 @@ For large initial imports (a customer onboarding thousands of documents), OpenAI
 The demo trace ([demo.md § 2.4](demo.md#24-run-trace)) shows **2.7 s** end to end: `embed-and-search` 1.6 s, `llm-answer` 0.9 s, plus polling.
 
 ### 5.1 Reuse the Qdrant client (quick win)
+
+> **Status: implemented** on 2026-12-18 with [ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md): one `QdrantStorage` per backend process (`main.storage()`). Collection and index creation still happen on first use, once per process.
 
 **Problem.** Every step creates `QdrantStorage()`, whose constructor creates a new HTTP client, calls `collection_exists`, then `get_collection` to check the payload indexes ([vector_db.py](../src/rag_application/backend/vector_db.py)). That is 2–3 extra round-trips and a new connection on every question and every batch.
 
@@ -371,7 +379,7 @@ Streamlit is effective for the current single-user UI, but it is a poor fit for 
 
 | Area | Current | Target |
 |---|---|---|
-| CI/CD | None: tests run locally ([ADR-0011](adr/0011-testing-strategy.md)) | CI running `pytest` with a Qdrant service container on every pull request; image builds; deploy to staging on merge, to production on tag |
+| CI/CD | Tests on every push and pull request (GitHub Actions with a Qdrant service); no image builds or deploys | CI running `pytest` with a Qdrant service container on every pull request; image builds; deploy to staging on merge, to production on tag |
 | Environments | One machine | dev, staging, production; separate Qdrant collections or clusters and Inngest environments |
 | Infrastructure | `start.sh` | Infrastructure as code (Terraform or Pulumi); `docker compose` for local development replacing manual steps |
 | Logs and errors | uvicorn logs, Inngest dashboard | Structured JSON logs with `tenant_id`, `run_id`, `doc_id`; error tracking (e.g. Sentry); OpenTelemetry traces across API, worker, Qdrant and providers |
@@ -421,11 +429,11 @@ Effort is for one developer familiar with the codebase. Impact: **H** high, **M*
 
 | # | Item | Section | Impact | Effort |
 |---|---|---|---|---|
-| 0.1 | Reuse the Qdrant client; create collection and indexes at startup | § 5.1 | M (latency) | Hours |
-| 0.2 | Scalar quantization on the collection | § 3.6 | M (cost) | Hours |
-| 0.3 | Flow control: throttle embeddings, concurrency on queries (KI-8) | § 6.5 | M (stability) | Hours |
-| 0.4 | Deduplicate overlapping passages; similarity threshold | § 3.5 | M (quality) | 1 day |
-| 0.5 | CI running the test suite with a Qdrant service | § 6.8 | M (safety) | 1 day |
+| 0.1 | ✅ Reuse the Qdrant client (done 2026-12-18) | § 5.1 | M (latency) | Hours |
+| 0.2 | ✅ Scalar quantization on the collection (done 2026-12-18, [ADR-0018](adr/0018-quantization-threshold-dedup.md)) | § 3.6 | M (cost) | Hours |
+| 0.3 | ✅ Flow control: throttle embeddings, concurrency on queries (KI-8) (done 2026-12-18) | § 6.5 | M (stability) | Hours |
+| 0.4 | ✅ Deduplicate passages; similarity threshold (done 2026-12-18, [ADR-0018](adr/0018-quantization-threshold-dedup.md)) | § 3.5 | M (quality) | 1 day |
+| 0.5 | ✅ CI running the test suite with a Qdrant service (done 2026-12-18, `.github/workflows/tests.yml`) | § 6.8 | M (safety) | 1 day |
 | 0.6 | Licensing decision on PyMuPDF | § 7.3 | H (legal) | Decision |
 
 ### Phase 1: retrieval quality (2–3 weeks)
@@ -451,7 +459,7 @@ Each item is merged only if the eval shows an improvement (or no regression with
 | 2.2 | Postgres for documents, status, chats, usage | § 6.3 | H (blocker) | 1–2 weeks |
 | 2.3 | Authentication, workspaces, tenant-scoped data access with cross-tenant tests | § 6.3, § 6.7 | H (blocker) | 2 weeks |
 | 2.4 | Public API; streaming answers; ingestion status without dev-server polling | § 5.2, § 6.4 | H (blocker) | 1–2 weeks |
-| 2.5 | Inngest in production mode; store-then-switch ingestion (KI-12); delete documents (KI-7) | § 4.3, § 6.5 | H | 1 week |
+| 2.5 | Inngest in production mode; ✅ store-then-switch ingestion (KI-12, done 2026-12-18); delete documents (KI-7) | § 4.3, § 6.5 | H | 1 week |
 | 2.6 | Web frontend with browser PDF viewer and server-side evidence boxes | § 6.6 | H | 3–4 weeks (in parallel) |
 | 2.7 | Containers, IaC, staging and production, observability, backups | § 6.8 | H | 1–2 weeks |
 | 2.8 | Security baseline: upload validation, secret manager, encryption, DPAs | § 7 | H | 1 week |
@@ -460,7 +468,7 @@ Each item is merged only if the eval shows an improvement (or no regression with
 
 | # | Item | Section |
 |---|---|---|
-| 3.1 | Parallel ingestion batches, chunks in object storage | § 4.1, § 4.2 |
+| 3.1 | ✅ Parallel ingestion batches, stored chunks (done 2026-12-18; object storage with 2.1) | § 4.1, § 4.2 |
 | 3.2 | OCR and more file formats (KI-3) | § 4.4 |
 | 3.3 | Answer and embedding caches | § 5.3 |
 | 3.4 | Reduced dimensions and binary quantization with rescoring | § 3.6 |

@@ -41,7 +41,7 @@ The system lets a user upload PDFs and ask questions about them in natural langu
 | **Reliability** | Each workflow step is an Inngest step: failures are retried per step, and completed steps are not re-run. |
 | **Observability** | Each run is traced in the Inngest dashboard: event, step inputs and outputs, the LLM request and response, timings, errors. |
 | **Trustworthiness** | The model is instructed to use only the provided passages and must return verbatim quotes, which the UI locates in the PDF. Quotes that can't be found are reported. |
-| **Idempotency** | A document is identified by the SHA-256 of its bytes (`doc_id`); point IDs are derived from `doc_id` and chunk index, and a document's earlier points are deleted before new ones are stored, so re-ingestion never duplicates or leaves stale chunks ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
+| **Idempotency** | A document is identified by the SHA-256 of its bytes (`doc_id`); point IDs are derived from `doc_id`, chunk index and ingestion, so a retried step overwrites its own points. A new version is stored inactive and switched in one request, replacing the old one: re-ingestion never duplicates, never leaves stale chunks, and the document stays searchable meanwhile ([ADR-0012](adr/0012-content-hash-document-identity.md), [ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). |
 | **Modifiability** | Backend and UI are separate subpackages that share only `config.py` and the event contracts. Qdrant access is wrapped in one class. |
 | **Cost control** | Small chat model (`gpt-4o-mini`), bounded `max_tokens`, top-k chosen by the user. |
 | **Testability** | Pure logic (prompt and answer parsing, chunking, evidence matching, point IDs) lives in modules without Streamlit or Inngest code, covered by `uv run pytest` without network; `QdrantStorage` has integration tests on a temporary collection ([development.md § 4](development.md#4-tests), [ADR-0011](adr/0011-testing-strategy.md)). |
@@ -90,7 +90,7 @@ OpenAI is the only remote dependency. Everything else runs locally.
 |---|---|---|---|
 | Streamlit UI | Streamlit 1.68 | 8501 | Upload, chat, source preview with highlighted evidence. Sends events and polls run results. |
 | Inngest dev server | `inngest-cli` (Node) | 8288 | Receives events, invokes functions, stores step state, retries, runs the LLM call for `step.ai.infer`, dashboard. |
-| FastAPI app | FastAPI + uvicorn | 8010 | Hosts the three Inngest functions at `/api/inngest`. No other endpoints. |
+| FastAPI app | FastAPI + uvicorn | 8010 | Hosts the Inngest functions at `/api/inngest` (ingest with its failure handler, query, list, daily clean-up). No other endpoints. |
 | Qdrant | Docker `qdrant/qdrant` | 6333 | Vector storage; hybrid search (cosine similarity on embeddings + BM25 on words, fused with RRF). |
 
 **Communication rule:** the UI never calls the FastAPI app. All work goes through Inngest events, and results are read from the dev server's GraphQL API, with the REST API (`GET /v1/events/{event_id}/runs`) as fallback. See [ADR-0006](adr/0006-ui-talks-to-backend-through-inngest.md) and [ADR-0014](adr/0014-poll-runs-through-graphql.md).
@@ -105,9 +105,10 @@ OpenAI is the only remote dependency. Everything else runs locally.
 src/rag_application/
 ├── config.py               shared settings
 ├── backend/
-│   ├── main.py             FastAPI app, Inngest client, the three functions
+│   ├── main.py             FastAPI app, Inngest client, the functions
 │   ├── answer.py           prompt, answer JSON schema, answer parsing
 │   ├── data_loader.py      load_and_chunk_pdf(), embed_texts()
+│   ├── chunk_store.py      chunks/<doc_id>.json: parsed chunks, read by every batch
 │   ├── vector_db.py        QdrantStorage, point_id(), stale_points_filter()
 │   └── custom_types.py     Pydantic models exchanged between steps
 └── ui/
@@ -131,11 +132,12 @@ evaluation/                 offline quality measurement, not part of the running
 | `config.py` | Single source of settings; loads `.env`. | `python-dotenv` |
 | `backend/main.py` | Defines `inngest_client` (`app_id="rag_app"`, dev mode, Pydantic serializer), the functions `rag_ingest_pdf` and `rag_query_pdf_ai`, and `app = FastAPI()` served with `inngest.fast_api.serve`. | all backend modules, `inngest`, `fastapi` |
 | `backend/answer.py` | `ANSWER_FORMAT` JSON schema, `SYSTEM_PROMPT`, `build_user_prompt(question, citations)`, `parse_answer(content) → (answer, evidence)`, `attach_quotes(citations, evidence)`. Pure functions. | `custom_types` |
-| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `load_and_chunk_pdf_cached(path, doc_id)`: the same, parsed once per file version. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
-| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (dense vector `dense`, 3072 dims, cosine; sparse vector `bm25` with IDF) and the keyword payload indexes on `doc_id` and `source`, `upsert(ids, vectors, payloads)` (adds the BM25 vector from the text), `count(filter)`, `delete(filter) → n`, `list_documents() → [{doc_id, source, chunks}]`, `search(vector, top_k, filter, query_text, mode) → {contexts, sources, citations}` (hybrid by default; dense only on collections from before 0.4.0). `scope_filter(doc_ids, legacy_sources)`: the filter that limits a search to some documents. `point_id(doc_id, i)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points to remove before storing a document. | `qdrant-client` |
+| `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
+| `backend/chunk_store.py` | `save_chunks(doc_id, chunks, pages)` (atomic write), `load_chunks(doc_id) → (chunks, pages) \| None` (None when missing or made with other chunking settings), `delete_chunks(doc_id)`, in `CHUNKS_DIR` ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). | — |
+| `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (dense vector `dense`, 3072 dims, cosine; sparse vector `bm25` with IDF) and the payload indexes (`doc_id`, `source`, `ingest_id`, `active`, `ingested_at`), `upsert(ids, vectors, payloads)` (adds the BM25 vector from the text), `count(filter)`, `delete(filter) → n`, `activate(doc_id, source, replace, ingest_id, ingested_at) → {deleted, superseded}`, `discard_ingest(ingest_id)`, `discard_stale_ingests(started_before)`, `list_documents() → [{doc_id, source, chunks}]`, `search(vector, top_k, filter, query_text, mode) → {contexts, sources, citations}` (hybrid by default; dense only on collections from before 0.4.0). `scope_filter(doc_ids, legacy_sources)`: the filter that limits a search to some documents. `point_id(doc_id, i, ingest_id)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points a new version replaces. `visible(filter)`: the filter without inactive points. Searches and the library never see points of an ingestion in progress. | `qdrant-client` |
 | `backend/sparse.py` | `tokenize(text)`, `encode_document(text)`, `encode_query(text)`: BM25 sparse vectors computed locally. Pure functions. | `snowballstemmer` |
 | `backend/reindex.py` | CLI and `reindex(client, name)`: copies a collection into `<name>_vN` with the current schema, reusing stored dense vectors, then points the alias `<name>` at it. | `qdrant-client` |
-| `backend/custom_types.py` | `RAGDocument`, `RAGDocumentList`, `RAGIngestPlan`, `RAGDeleteResult`, `RAGUpsertResult`, `RAGIngestResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
+| `backend/custom_types.py` | `RAGDocument`, `RAGDocumentList`, `RAGIngestPlan`, `RAGUpsertResult`, `RAGActivateResult`, `RAGCleanupResult`, `RAGIngestResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
 | `ui/app.py` | Backend health check, sidebar (upload, ingest, library with selection and preview, top-k, clear chat), chat history in `st.session_state`, sources list and evidence preview drawer. | `rag_client`, `evidence`, `sources`, `streamlit` |
 | `ui/sources.py` | `find_source_file(source, doc_id)`: the PDF on disk for a stored source. `group_citations(citations, sources)`: one group per document, labelled with a short `doc_id` when two share a name. `evidence_snippets(citations)`: the quotes to highlight, or the passages if the file wasn't quoted. No Streamlit code. | `config` |
 | `ui/library.py` | `doc_key(doc)`, `doc_label(doc, docs)`, `scope(docs, selected) → {doc_ids, legacy_sources}` (`{}` when all are selected). No Streamlit code. | `sources` |
@@ -156,27 +158,28 @@ User        UI (app.py)          rag_client       Inngest        backend: RAG: I
  │ choose PDFs, Ingest │              │               │                    │                             │        │
  │────────────────────▶│ save to uploads/<doc_id>/<name>                   │                             │        │
  │                     │─ ingest_pdf ▶│── send event ▶│── invoke ─────────▶│ step load-and-chunk         │        │
- │                     │              │               │◀── RAGIngestPlan ──│  sha256, per page split     │        │
- │                     │              │               │── invoke ─────────▶│ step delete-old             │        │
- │                     │              │               │                    │── filtered delete ───────────────────▶│
- │                     │              │               │◀─ RAGDeleteResult ─│                             │        │
- │                     │              │               │── invoke ─────────▶│ step embed-and-upsert-1     │        │
+ │                     │              │               │                    │  sha256, split, chunks/<doc_id>.json │
+ │                     │              │               │◀── RAGIngestPlan ──│                             │        │
+ │                     │              │               │══ invoke, parallel ▶│ steps embed-and-upsert-1…N  │        │
  │                     │              │               │                    │── embeddings(≤100 chunks) ─▶│        │
- │                     │              │               │                    │── upsert(≤100 points) ──────────────▶│
- │                     │              │               │   … one step per batch of 100 chunks …                 │        │
+ │                     │              │               │                    │── upsert(≤100 points, active=false) ▶│
+ │                     │              │               │── invoke ─────────▶│ step activate               │        │
+ │                     │              │               │                    │── set active + delete old (1 request)▶│
  │                     │              │◀─ poll runs ──│◀ RAGIngestResult ──│                             │        │
  │◀── "name · n chunks"│◀─ output ────│               │                    │                             │        │
 ```
 
 | Step | Input | Output | Notes |
 |---|---|---|---|
-| `load-and-chunk` | `pdf_path`, `source_name` (defaults to the file name), `replace` (default `true`) | `RAGIngestPlan(doc_id, source_name, replace, num_chunks, num_pages, batch_size)` | `doc_id` = SHA-256 of the file. Pages without text are skipped. Returns counts only, not the chunk texts. |
-| `delete-old` | `RAGIngestPlan` | `RAGDeleteResult(deleted=n)` | One filtered delete: points with the same `doc_id`; with `replace`, also points with the same `source` (other versions, and 0.1.0 points without `doc_id`). Runs even when the PDF has no text. |
-| `embed-and-upsert-N` (N = 1, 2, …) | `RAGIngestPlan`, index of the batch's first chunk | `RAGUpsertResult(ingested=n)` | Checks the file hash, takes chunks `[start, start + batch_size)` from the cached parse, embeds them in one request and upserts them. Point ID = `uuid5(NAMESPACE_URL, f"{doc_id}:{i}")`; payload `{doc_id, source, chunk_index, page, text}`. |
+| `load-and-chunk` | `pdf_path`, `source_name` (defaults to the file name), `replace` (default `true`) | `RAGIngestPlan(doc_id, source_name, replace, num_chunks, num_pages, batch_size, ingest_id, ingested_at)` | `doc_id` = SHA-256 of the file. Pages without text are skipped. Writes the chunks to `chunks/<doc_id>.json`, or reuses that file if the same file was parsed before with the same settings. Returns counts only, not the chunk texts. `ingest_id` = the run ID. |
+| `embed-and-upsert-N` (N = 1, 2, …), in parallel | `RAGIngestPlan`, index of the batch's first chunk | `RAGUpsertResult(ingested=n)` | Reads chunks `[start, start + batch_size)` from the chunk store, embeds them in one request and upserts them **inactive**. Point ID = `uuid5(NAMESPACE_URL, f"{doc_id}:{i}:{ingest_id}")`; payload `{doc_id, source, chunk_index, page, text, ingest_id, ingested_at, active: false}`. At most `INGEST_PARALLEL_STEPS` (4) batches run at once, across all ingestions. |
+| `activate` | `RAGIngestPlan` | `RAGActivateResult(deleted, superseded)` | One Qdrant batch request: `active = true` on this run's points, and delete the active points of the same `doc_id` (with `replace`, also of the same `source`, including 0.1.0 points) from ingestions started earlier. If a later ingestion is already active, this one is dropped instead (`superseded`). Runs even when the PDF has no text. |
 
-The run output (`RAGIngestResult`) has `doc_id`, `source_name`, `ingested` (the sum of the batches) and `deleted`. Large PDFs are handled in batches so that no request exceeds the OpenAI or Qdrant limits, and no step output exceeds Inngest's ([ADR-0010](adr/0010-batched-ingestion-steps.md)).
+The run output (`RAGIngestResult`) has `doc_id`, `source_name`, `ingested` (the sum of the batches, 0 when superseded), `deleted` and `superseded`. Large PDFs are handled in batches so that no request exceeds the OpenAI or Qdrant limits, and no step output exceeds Inngest's ([ADR-0010](adr/0010-batched-ingestion-steps.md)). The batches run in parallel and read their chunks from the chunk store, not from the process that parsed the PDF ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)).
 
-**Document identity** ([ADR-0012](adr/0012-content-hash-document-identity.md)): a document is its bytes, not its name. Re-ingesting the same file overwrites the same points; a shorter version leaves no stale chunks, because `delete-old` runs before any new point is stored. With **Replace documents with the same name** on (the default), a new file named like a stored one replaces it; off, both are kept and listed apart under **Sources**. Inngest runs at most one ingestion per name at a time, so two runs never delete each other's points.
+**Document identity** ([ADR-0012](adr/0012-content-hash-document-identity.md)): a document is its bytes, not its name. With **Replace documents with the same name** on (the default), a new file named like a stored one replaces it; off, both are kept and listed apart under **Sources**.
+
+**Store then switch** ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)): the old version stays searchable, whole, until `activate` replaces it; a re-ingested shorter version leaves no stale chunks. If the run fails, its failure handler removes its inactive points and the old version is untouched; a daily function, `RAG: Clean up ingestions`, removes inactive points older than 24 h left by cancelled runs. Two ingestions of the same document or name may overlap: the one started last is kept.
 
 ### 6.2 Query: event `rag/query_pdf_ai`
 
@@ -195,7 +198,7 @@ User   UI          rag_client    Inngest          backend: RAG: Query PDF       
  │ click a source → evidence.find_evidence(PDF, quotes) → highlighted crops (no backend call)   │               │
 ```
 
-1. **`embed-and-search`:** the question is embedded with the same model used at ingest and turned into a BM25 vector; Qdrant takes the 50 best chunks by each, fuses the two rankings with Reciprocal Rank Fusion and returns the `top_k` best as `RAGSearchResult` ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md); `RAG_SEARCH_MODE` selects `dense` or `sparse` instead). If the event has `doc_ids` or `legacy_sources` (the documents checked in the library), the search runs only on those documents' points [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
+1. **`embed-and-search`:** the question is embedded with the same model used at ingest and turned into a BM25 vector; Qdrant takes the 50 best chunks by each (dense: int8 vectors, rescored with the originals), fuses the two rankings with Reciprocal Rank Fusion and returns `2 × top_k` candidates ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md); `RAG_SEARCH_MODE` selects `dense` or `sparse` instead). The backend drops candidates with a cosine similarity to the question below 0.20 and duplicates of a better-ranked passage, and keeps up to `top_k` as `RAGSearchResult` ([ADR-0018](adr/0018-quantization-threshold-dedup.md)). If the event has `doc_ids` or `legacy_sources` (the documents checked in the library), the search runs only on those documents' points [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
 2. **Prompt:** the passages are numbered `[1] (source, page N)`; the model must answer only from them and return, for each sentence it relied on, the passage number and a verbatim quote.
 3. **`llm-answer`:** `ctx.step.ai.infer` with the OpenAI adapter, `gpt-4o-mini`, `max_tokens=1024`, `temperature=0.2`, `response_format=ANSWER_FORMAT` (strict JSON schema) ([ADR-0007](adr/0007-structured-answer-with-evidence.md)). The Inngest server sends the request, so it appears in the trace with its prompt, response and token usage.
 4. **Post-processing:** the JSON is parsed (if parsing fails, the raw text becomes the answer and evidence is empty), and each quote is attached to its passage's `RAGCitation.quotes`. Invalid passage numbers are ignored.
@@ -215,11 +218,11 @@ The UI sends it on first load, after each ingestion and on **↻**. One step, `l
 |---|---|
 | Collection | `docs` (configurable): an alias of `docs_v2`, `docs_v3`, … once re-indexed ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)); a plain collection on a new install |
 | Vectors | `dense`: 3072 floats, `text-embedding-3-large`, cosine. `bm25`: sparse, BM25 term weights (`backend/sparse.py`), IDF applied by Qdrant |
-| Point ID | `uuid5(NAMESPACE_URL, "<doc_id>:<chunk index>")`, `doc_id` = SHA-256 of the PDF |
-| Payload | `{"doc_id": str, "source": str, "chunk_index": int, "page": int, "text": str}` |
-| Payload indexes | `doc_id`, `source` (keyword) |
+| Point ID | `uuid5(NAMESPACE_URL, "<doc_id>:<chunk index>:<ingest_id>")`, `doc_id` = SHA-256 of the PDF, `ingest_id` = the ingest run ID. Points stored before 0.4.0, and by the evaluation, use `"<doc_id>:<chunk index>"` |
+| Payload | `{"doc_id": str, "source": str, "chunk_index": int, "page": int, "text": str, "ingest_id": str, "ingested_at": float, "active": bool}` |
+| Payload indexes | `doc_id`, `source`, `ingest_id` (keyword), `active` (bool), `ingested_at` (float) |
 
-A **document** is a `doc_id` plus its display name (`source`). Points ingested before page numbers were added have no `page`, and points ingested by 0.1.0 have no `doc_id` or `chunk_index` (their ID came from the file name); the code treats missing fields as `None` everywhere.
+A **document** is a `doc_id` plus its display name (`source`). Points with `active: false` belong to an ingestion in progress (or failed) and are invisible to searches and to the library; points without `active` (before 0.4.0) are visible. Points ingested before page numbers were added have no `page`, and points ingested by 0.1.0 have no `doc_id` or `chunk_index` (their ID came from the file name); the code treats missing fields as `None` everywhere.
 
 ### 7.2 Data on disk
 
@@ -245,8 +248,8 @@ Full schemas: [interfaces.md](interfaces.md).
 | **Error handling** | Exceptions inside a step make Inngest retry it. The UI shows failed or timed-out runs as errors with a link to the dashboard. Unparseable LLM output degrades to a plain answer. |
 | **Logging** | Inngest SDK logs go to the uvicorn logger; run-level history is in the Inngest dashboard. |
 | **Security** | Local only, dev mode, no authentication, no Inngest signing key. The OpenAI key stays in `.env`. Not ready to be exposed on a network. |
-| **Performance** | One embeddings request per PDF, one per question; Qdrant search is a single request. Evidence rendering is cached per file, modification time and set of quotes (`st.cache_data`). |
-| **Flow control** | Supported by Inngest (throttle, rate limit, concurrency) but **not configured yet** ([known-issues.md](known-issues.md)). |
+| **Performance** | One embeddings request per batch of 100 chunks, batches in parallel; one per question; one Qdrant client per backend process; Qdrant search is a single request. Evidence rendering is cached per file, modification time and set of quotes (`st.cache_data`). |
+| **Flow control** | Ingestion: at most `INGEST_PARALLEL_STEPS` (4) batch steps at once across all runs, new runs throttled to 20 per minute; questions: at most 10 at once ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). |
 
 ---
 

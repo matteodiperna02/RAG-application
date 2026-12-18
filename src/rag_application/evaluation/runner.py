@@ -13,7 +13,7 @@ from rag_application.backend import data_loader
 from rag_application.backend.answer import attach_quotes, llm_request_body, parse_answer
 from rag_application.backend.custom_types import RAGCitation
 from rag_application.backend.vector_db import QdrantStorage, chunk_payload, point_id
-from rag_application.config import EMBED_DIM, LLM_MODEL, QDRANT_URL, SEARCH_MODE
+from rag_application.config import EMBED_DIM, LLM_MODEL, QDRANT_URL, SCORE_THRESHOLD, SEARCH_MODE
 from rag_application.evaluation import judge as judge_module
 from rag_application.evaluation import metrics
 from rag_application.evaluation.dataset import GoldenItem
@@ -25,6 +25,7 @@ class RunOptions:
     top_k: int
     judge_model: str | None  # None: no LLM-as-judge (answer quality scores are left empty)
     search_mode: str = SEARCH_MODE  # hybrid, dense or sparse (QdrantStorage.search)
+    score_threshold: float = SCORE_THRESHOLD  # passages below this cosine similarity are dropped; 0 = off
 
 
 def fresh_storage(collection: str, url: str = QDRANT_URL) -> QdrantStorage:
@@ -75,7 +76,8 @@ def evaluate_item(item: GoldenItem, storage: QdrantStorage, pdfs: dict[str, Path
         # embed-and-search, as in rag_query_pdf_ai
         t0 = time.perf_counter()
         found = storage.search(
-            data_loader.embed_texts([item.question])[0], options.top_k, query_text=item.question, mode=options.search_mode
+            data_loader.embed_texts([item.question])[0], options.top_k, query_text=item.question, mode=options.search_mode,
+            score_threshold=options.score_threshold,
         )
         citations = [RAGCitation(**c) for c in found["citations"]]
         t1 = time.perf_counter()

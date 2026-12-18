@@ -8,10 +8,17 @@ class RAGIngestPlan(pydantic.BaseModel):
     num_chunks: int
     num_pages: int  # pages with extractable text
     batch_size: int  # chunks per `embed-and-upsert-N` step, fixed for the whole run
+    ingest_id: str = ""  # the run ID: tags the points of this ingestion until `activate` (ADR-0017)
+    ingested_at: float = 0.0  # when `load-and-chunk` ran, in seconds since the epoch: the newest ingestion wins
 
-class RAGDeleteResult(pydantic.BaseModel):
-    """Output of `delete-old`: points removed before the new ones are stored."""
-    deleted: int
+class RAGActivateResult(pydantic.BaseModel):
+    """Output of `activate`: the new points are searchable, the ones they replace removed (ADR-0017)."""
+    deleted: int  # points of the replaced versions
+    superseded: bool = False  # a newer ingestion of the same document or name was active: this one was dropped
+
+class RAGCleanupResult(pydantic.BaseModel):
+    """Output of the daily clean-up: points of ingestions never activated, removed."""
+    discarded: int
 
 class RAGUpsertResult(pydantic.BaseModel):
     ingested: int
@@ -20,8 +27,9 @@ class RAGIngestResult(pydantic.BaseModel):
     """Output of the ingest run."""
     doc_id: str
     source_name: str
-    ingested: int  # chunks stored
+    ingested: int  # chunks stored (0 when superseded)
     deleted: int  # points removed: an earlier copy of this document, and same-name documents with replace
+    superseded: bool = False  # a newer ingestion of the same document or name won: nothing of this one was kept
 
 class RAGDocument(pydantic.BaseModel):
     """One stored document, as listed in the library."""

@@ -1,0 +1,42 @@
+# Runs the test suite on every push and pull request (optimization-analysis.md § 6.8, plan item 0.5).
+# Unit, smoke and integration tests; the paid tests (markers `openai` and `eval`) stay skipped:
+# no OpenAI key is configured here.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.20.3  # the version used locally (docs/technologies/docker.md)
+        ports:
+          - 6333:6333
+    env:
+      QDRANT_TEST_URL: http://localhost:6333
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install Python and dependencies
+        run: uv sync --locked
+      - name: Wait for Qdrant
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:6333/readyz && exit 0
+            sleep 1
+          done
+          echo "Qdrant did not start" && exit 1
+      - name: Run tests
+        # Integration tests are skipped when Qdrant is unreachable: fail instead if any was skipped for that
+        run: |
+          uv run pytest -ra | tee pytest.log
+          ! grep -q "Qdrant not reachable" pytest.log

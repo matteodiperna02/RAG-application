@@ -85,27 +85,3 @@ def test_file_sha256_large_file(tmp_path):
     f = tmp_path / "big.bin"
     f.write_bytes(data)
     assert data_loader.file_sha256(str(f)) == hashlib.sha256(data).hexdigest()
-
-
-def test_cached_parses_once_per_hash(simple_pdf, monkeypatch):
-    calls = []
-    original = data_loader.load_and_chunk_pdf
-
-    def spy(path):
-        calls.append(path)
-        return original(path)
-
-    monkeypatch.setattr(data_loader, "load_and_chunk_pdf", spy)
-    path = str(simple_pdf)
-    first = data_loader.load_and_chunk_pdf_cached(path, "hash-1")
-    second = data_loader.load_and_chunk_pdf_cached(path, "hash-1")
-    assert first == second
-    assert len(calls) == 1
-    data_loader.load_and_chunk_pdf_cached(path, "hash-2")
-    assert len(calls) == 2
-
-
-def test_cached_returns_tuples(simple_pdf):
-    chunks, pages = data_loader.load_and_chunk_pdf_cached(str(simple_pdf), "h")
-    assert isinstance(chunks, tuple)
-    assert isinstance(pages, tuple)

@@ -30,6 +30,15 @@ EMBED_BATCH_SIZE = 100
 CHUNK_SIZE = 1000  # tokens per chunk
 CHUNK_OVERLAP = 200  # tokens shared by consecutive chunks
 
+# --- Ingestion (ADR-0017) -----------------------------------------------------------
+# Parsed chunks, written once per document by `load-and-chunk` and read by every batch step
+CHUNKS_DIR = Path(os.getenv("RAG_CHUNKS_DIR", "chunks")).resolve()  # env; relative to the working directory
+INGEST_PARALLEL_STEPS = 4  # batch steps running at the same time, across all ingestions
+INGEST_THROTTLE_PER_MINUTE = 20  # ingestions started per minute at most; the others wait (KI-8)
+QUERY_CONCURRENCY = 10  # questions answered at the same time at most; the others are queued (KI-8)
+STALE_INGEST_HOURS = 24  # an ingestion never activated is removed after this long by the daily clean-up
+CLEANUP_CRON = "0 3 * * *"  # when the clean-up runs (UTC)
+
 # --- Qdrant ---------------------------------------------------------------------
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")  # env
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "docs")  # env
@@ -43,6 +52,15 @@ SEARCH_MODES = ("hybrid", "dense", "sparse")
 if SEARCH_MODE not in SEARCH_MODES:
     raise ValueError(f"RAG_SEARCH_MODE must be one of {SEARCH_MODES}, not {SEARCH_MODE!r}")
 HYBRID_PREFETCH = 50  # candidates taken from each of dense and sparse search before fusion
+# Passages whose embedding has a cosine similarity with the question below this are dropped, even if fewer
+# than top_k remain (ADR-0018). Calibrated on the golden set: every relevant passage scores >= 0.23 there,
+# and 0.20 drops 60 % of the others. 0 disables it.
+SCORE_THRESHOLD = float(os.getenv("RAG_SCORE_THRESHOLD", "0.2"))  # env
+# A passage whose words overlap this much (Jaccard) with a better-ranked one is a duplicate and is skipped
+DEDUP_JACCARD = 0.8
+# Dense vectors are kept in RAM as int8 (4x less) with the float32 originals on disk; the best
+# QUANTIZATION_OVERSAMPLING x limit candidates are rescored with the originals (ADR-0018)
+QUANTIZATION_OVERSAMPLING = 2.0
 DENSE_VECTOR = "dense"  # names of the vectors in the Qdrant collection
 SPARSE_VECTOR = "bm25"
 # BM25 (backend/sparse.py). Changing any of these needs a re-index: python -m rag_application.backend.reindex

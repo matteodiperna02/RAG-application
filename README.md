@@ -105,9 +105,10 @@ RAG-application/
 ├── src/rag_application/            # Python package, installed in editable mode by `uv sync`
 │   ├── config.py                   #   Shared settings: models, chunking, Qdrant, Inngest, uploads
 │   ├── backend/                    #   Server side, run by uvicorn
-│   │   ├── main.py                 #     FastAPI app, Inngest client, the three Inngest functions
+│   │   ├── main.py                 #     FastAPI app, Inngest client, the Inngest functions
 │   │   ├── answer.py               #     Prompt, answer JSON schema, answer parsing
 │   │   ├── data_loader.py          #     PDF → chunks with page numbers; OpenAI embeddings
+│   │   ├── chunk_store.py          #     chunks/<doc_id>.json: parsed chunks read by every batch step
 │   │   ├── vector_db.py            #     QdrantStorage: create collection, upsert, hybrid search; point IDs
 │   │   ├── sparse.py               #     BM25 sparse vectors (keyword half of hybrid search)
 │   │   ├── reindex.py              #     CLI: copy the collection into the current schema behind an alias
@@ -131,6 +132,7 @@ RAG-application/
 ├── .env                            # OPENAI_API_KEY (create it; never commit it)
 ├── qdrant_storage/                 # Qdrant data, written by Docker (git-ignored)
 ├── qdrant_backups/                 # Snapshots saved by the re-index tool (git-ignored)
+├── chunks/                         # Parsed chunks of each ingested PDF, <doc_id>.json (git-ignored)
 └── uploads/                        # PDFs uploaded through the UI, as <doc_id>/<file name> (git-ignored)
 ```
 
@@ -299,7 +301,7 @@ The sidebar has three sections, **Add documents**, **Library** and **Retrieval**
 
 2. **Choose the documents (optional).** The **Library** in the sidebar lists every document stored in Qdrant, also from earlier sessions, with its number of chunks (documents ingested by version 0.1.0 are marked *0.1.0*). Click a name to read the document in the preview panel. Uncheck the documents you want to leave out: questions search only the checked ones (**All** / **None** select everything or nothing; with nothing checked, the chat is disabled). New documents are checked when they're ingested; **↻** reloads the list.
 3. **Set the retrieval depth (optional).** **Retrieval → Passages to retrieve** sets how many chunks are sent to the model (default 5). More passages give more context but are slower and cost more.
-4. **Ask a question** in the chat box at the bottom. The answer appears with a **Sources** line: the files the model quoted, with pages, and how many passages were retrieved. Files that were retrieved but not quoted are context, not evidence, so they aren't listed.
+4. **Ask a question** in the chat box at the bottom, or click one of the suggested questions shown on an empty chat. The chip at the top right of the page says which documents the question will search. The answer appears with a **Sources** line: the files the model quoted, with pages, and how many passages were retrieved. Files that were retrieved but not quoted are context, not evidence, so they aren't listed.
 5. **Check the evidence.** Click a source to open a preview:
    the PDF opens in a panel on the right (drag its edge to resize it) and the chat behind it is blurred. There are two views:
    - **Evidence**: one highlighted sentence at a time, with the quote underneath;
@@ -307,7 +309,7 @@ The sidebar has three sections, **Add documents**, **Library** and **Retrieval**
 
    The toolbar above the image has the **‹ ›** buttons and the list to move between evidences or pages, the **zoom** (100–275 % of the PDF's own size, in steps of 25, or type a value), a ⚠ button listing quotes that couldn't be located, if any, and the **download** icon. The panel always fits the window: when the zoomed image is larger, only the image area scrolls.
 
-6. **Clear chat** at the bottom of the sidebar starts a new conversation. Documents stay in Qdrant: they remain in the library and searchable after restarts.
+6. **Clear chat** at the bottom of the sidebar starts a new conversation, after a confirmation. Documents stay in Qdrant: they remain in the library and searchable after restarts.
 
 Each question is answered independently: the model doesn't see earlier messages of the chat.
 
@@ -333,7 +335,7 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 | `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
 | `curl http://127.0.0.1:8010/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
-| Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk`, `delete-old` and `embed-and-upsert-1` (one per 100 chunks); output `{"doc_id": "…", "source_name": "file.pdf", "ingested": N, "deleted": M}` |
+| Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk`, `embed-and-upsert-1` (one per 100 chunks, in parallel) and `activate`; output `{"doc_id": "…", "source_name": "file.pdf", "ingested": N, "deleted": M, "superseded": false}` |
 | Qdrant dashboard → **Collections** | `docs` (or `docs_v2` with alias `docs` after a re-index), vectors `dense` (3072, Cosine) and `bm25` (sparse); N new points, each with `doc_id` and `source` in its payload, and M points fewer from earlier copies |
 | Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search` and `llm-answer` |
 
@@ -349,7 +351,7 @@ The automated tests don't cover the Streamlit UI: for that, a step-by-step manua
 | Stop the UI, backend, Inngest | `Ctrl+C` in the `./start.sh` terminal (in Terminals 1–3 if you started them by hand) |
 | Stop Qdrant | `docker stop qdrantRagDb` |
 | Delete every ingested document | Qdrant dashboard → **Collections** → delete `docs` (recreated empty on the next run), or `docker stop qdrantRagDb && rm -rf qdrant_storage/*` |
-| Delete uploaded PDFs | `rm -rf uploads/` |
+| Delete uploaded PDFs | `rm -rf uploads/` (and their parsed chunks: `rm -rf chunks/`) |
 | Recreate the container (e.g. to update Qdrant) | `docker rm -f qdrantRagDb && docker pull qdrant/qdrant`, then the `docker run` from Step 4 (data in `qdrant_storage/` is kept) |
 
 More Docker commands: [docs/technologies/docker.md § 6](docs/technologies/docker.md#6-everyday-commands).
@@ -391,9 +393,13 @@ The first items of the [optimization analysis](docs/optimization-analysis.md): m
 | **Quality evaluation** | `uv run python -m rag_application.evaluation run` scores retrieval, answers (LLM judge), evidence and refusals on a 60-question golden set over a fictitious five-document corpus, and `compare` / `check` compare a run with the committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation), [ADR-0015](docs/adr/0015-offline-evaluation-suite.md)). |
 | **Hybrid search** | Questions are matched by meaning (embeddings) and by exact words (BM25), fused with Reciprocal Rank Fusion in one Qdrant request; `RAG_SEARCH_MODE` switches to `dense` or `sparse` ([ADR-0016](docs/adr/0016-hybrid-search-bm25-rrf.md)). On the golden set the right page comes first for 50 % of the questions instead of 40 % (MRR 0.682 → 0.758), with the largest gain on codes and names ([docs/development.md § 7.4](docs/development.md#74-hybrid-search-against-the-baseline-040)). |
 | **Re-index without cost** | `uv run python -m rag_application.backend.reindex` moves a collection to the current schema behind an alias, reusing the stored embeddings: no OpenAI calls, a backup in `qdrant_backups/` and an atomic switch. |
+| **Faster, safer ingestion** | Batches of a large PDF are embedded in parallel (at most 4 at a time across all uploads), and read the parsed chunks from `chunks/<doc_id>.json` instead of parsing the PDF again. A new version of a document is stored first and switched in at the end, in one request: the old version stays searchable meanwhile, and a failed upload leaves it untouched (KI-12 solved, [ADR-0017](docs/adr/0017-parallel-store-then-switch-ingestion.md)). |
+| **Leaner, cheaper search** | Passages unrelated to the question (cosine similarity below 0.20) and duplicates are no longer sent to the model; embeddings are kept in RAM as int8, 4× smaller, with exact rescoring ([ADR-0018](docs/adr/0018-quantization-threshold-dedup.md)). |
+| **Flow control** | At most 20 new ingestions per minute and 10 questions at a time; the rest wait in Inngest's queue (KI-8 solved). A daily function removes what cancelled uploads left behind. |
+| **Interface polish** | Following the [UI/UX Pro Max](.claude/skills/ui-ux-pro-max/SKILL.md) guidelines: a header with a chip that shows which documents the next question searches; an empty state with numbered steps and suggested questions; sources as clickable chips; Material icons instead of emoji; **Try again** when the backend is unreachable; **Clear chat** asks for confirmation; visible keyboard focus, higher-contrast small text and no motion or blur under *reduce motion*. |
 | **Backend on port 8010** | The FastAPI backend listens on 8010 instead of 8000, leaving 8000 free for other projects; `start.sh`, `stop.sh` and the docs are updated. |
 
-**Upgrading from 0.3.0:** collections created before 0.4.0 have no BM25 vectors and are searched by meaning only, with a warning in the backend log. Run the re-index once, with the app stopped: `uv run python -m rag_application.backend.reindex` (`--dry-run` shows what it would do). It copies the stored embeddings (no OpenAI cost) and saves a backup in `qdrant_backups/` ([docs/development.md § 6.5](docs/development.md#65-re-index-the-collection)).
+**Upgrading from 0.3.0:** collections created before 0.4.0 have no BM25 vectors and are searched by meaning only, with a warning in the backend log. Run the re-index once, with the app stopped: `uv run python -m rag_application.backend.reindex` (`--dry-run` shows what it would do). It copies the stored embeddings (no OpenAI cost), saves a backup in `qdrant_backups/` and quantizes the copy ([docs/development.md § 6.5](docs/development.md#65-re-index-the-collection)). Then restart the backend. If the collection is already hybrid, `reindex --quantize` is enough to get int8 quantization.
 
 ### 12.2 Version `0.3.0` (2026-12-13): document library
 

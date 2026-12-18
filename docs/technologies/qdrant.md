@@ -494,7 +494,7 @@ See [troubleshooting.md § 4](../troubleshooting.md#4-qdrant). Two errors specif
 
 ## 6. How the rest of the app uses it
 
-- **`rag/ingest_pdf`** calls `QdrantStorage().delete(stale_points_filter(...))` once in its `delete-old` step, then `QdrantStorage().upsert(...)` in each `embed-and-upsert-N` step (100 points per call), after `data_loader.py` has chunked and embedded the PDF.
+- **`rag/ingest_pdf`** calls `storage().upsert(...)` in each `embed-and-upsert-N` step (100 points per call, `active: false`), after `data_loader.py` has chunked and embedded the PDF, then `storage().activate(...)` once in its `activate` step: one `batch_update_points` request that sets `active: true` on the run's points and deletes the version they replace ([ADR-0017](../adr/0017-parallel-store-then-switch-ingestion.md)).
 - **`rag/query_pdf_ai`** embeds the question and calls `QdrantStorage().search(vector, top_k, scope_filter(doc_ids, legacy_sources), query_text=question)` in its `embed-and-search` step (hybrid search, § 3.10); the citations go into the `gpt-4o-mini` prompt. With no documents selected in particular, the filter is `None` and the whole collection is searched.
 - **`rag/list_documents`** calls `QdrantStorage().list_documents()` for the UI's library (§ 3.9).
 - **Production:** deploy Qdrant (the same Docker image on a server, or Qdrant Cloud) and set `QDRANT_URL`. An API key isn't supported yet: it would be one more argument to `QdrantClient`.

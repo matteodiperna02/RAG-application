@@ -55,7 +55,7 @@ def build_user_prompt(question: str, citations: list[RAGCitation]) -> str:
     """The user message sent to the LLM."""
     return (
         "Use the following numbered passages to answer the question.\n\n"
-        f"Passages:\n{build_context_block(citations)}\n\n"
+        f"Passages:\n{build_context_block(citations) or '(none: nothing in the documents is close to the question)'}\n\n"
         f"Question: {question}\n\n"
         "Answer concisely using only the passages above. "
         "In `evidence`, list the sentences you relied on: for each one, the passage number and a quote "

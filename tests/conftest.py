@@ -79,11 +79,37 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture(autouse=True)
 def clear_caches():
     """Process-wide caches would leak state between tests."""
-    data_loader.load_and_chunk_pdf_cached.cache_clear()
+    from rag_application.backend import main
+
     data_loader.openai_client.cache_clear()
+    main.storage.cache_clear()
     yield
-    data_loader.load_and_chunk_pdf_cached.cache_clear()
     data_loader.openai_client.cache_clear()
+    main.storage.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def chunks_dir(tmp_path):
+    """Each test gets its own, empty chunk store (backend/chunk_store.py), never the project's chunks/.
+
+    Restored by hand rather than with monkeypatch: an autouse monkeypatch would be undone after
+    `clear_caches`, which must run after the fake OpenAI client is removed."""
+    from rag_application.backend import chunk_store
+
+    original, chunk_store.CHUNKS_DIR = chunk_store.CHUNKS_DIR, tmp_path / "chunks"
+    yield chunk_store.CHUNKS_DIR
+    chunk_store.CHUNKS_DIR = original
+
+
+@pytest.fixture(autouse=True)
+def no_score_threshold():
+    """The tests' 4-dimensional fake vectors aren't calibrated like real embeddings: the similarity
+    threshold (ADR-0018) is off unless a test passes `score_threshold` itself."""
+    from rag_application.backend import vector_db
+
+    original, vector_db.SCORE_THRESHOLD = vector_db.SCORE_THRESHOLD, 0.0
+    yield
+    vector_db.SCORE_THRESHOLD = original
 
 
 @pytest.fixture

@@ -18,6 +18,8 @@ Contracts between the parts of the system: the Inngest events that start each wo
 | `RAG: Ingest PDF` | `rag_ingest_pdf` | `rag/ingest_pdf` |
 | `RAG: Query PDF` | `rag_query_pdf_ai` | `rag/query_pdf_ai` |
 | `RAG: List documents` | `rag_list_documents` | `rag/list_documents` |
+| `RAG: Clean up ingestions` | `rag_cleanup_ingestions` | cron `CLEANUP_CRON` (`0 3 * * *`, UTC) |
+| `RAG: Ingest PDF-failure` | `discard_failed_ingest` (on_failure of `rag_ingest_pdf`) | `inngest/function.failed` |
 
 ---
 
@@ -41,20 +43,22 @@ Indexes one PDF. The document's identity is the SHA-256 of the file's bytes (`do
 }
 ```
 
-**Concurrency:** at most one run per `event.data.source_name` at a time; other runs with the same name wait in the queue. Events without `source_name` (for example sent by hand with `source_id` only) share one empty key, so they run one at a time, which is safe.
+**Flow control:** at most `INGEST_PARALLEL_STEPS` (4) steps run at once across all ingestions, and at most `INGEST_THROTTLE_PER_MINUTE` (20) ingestions start per minute; the others wait in the queue. Ingestions of the same name may overlap: the one started last is kept ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)).
 
 ### 2.2 Steps
 
 | Step ID | Output type |
 |---|---|
-| `load-and-chunk` | `RAGIngestPlan`: hashes the file (`doc_id`), chunks it, returns counts only |
-| `delete-old` | `RAGDeleteResult`: removes the points with the same `doc_id` and, with `replace`, the points with the same `source` (including 0.1.0 points without `doc_id`) |
-| `embed-and-upsert-1` … `embed-and-upsert-N` | `RAGUpsertResult`, one step per batch of `EMBED_BATCH_SIZE` (100) chunks |
+| `load-and-chunk` | `RAGIngestPlan`: hashes the file (`doc_id`), chunks it into `CHUNKS_DIR/<doc_id>.json` (or reuses that file), returns counts, `ingest_id` (the run ID) and `ingested_at` |
+| `embed-and-upsert-1` … `embed-and-upsert-N` | `RAGUpsertResult`, one step per batch of `EMBED_BATCH_SIZE` (100) chunks, run in parallel; points stored with `active: false` |
+| `activate` | `RAGActivateResult`: makes the run's points active and, in the same request, removes the active points with the same `doc_id` and, with `replace`, with the same `source` (including 0.1.0 points without `doc_id`) stored by earlier ingestions; `superseded` when a later ingestion was already active |
+
+On failure, the handler `RAG: Ingest PDF-failure` (event `inngest/function.failed`) removes the run's inactive points.
 
 ### 2.3 Run output (`RAGIngestResult`)
 
 ```json
-{ "doc_id": "3f2a9c1e…", "source_name": "report.pdf", "ingested": 42, "deleted": 57 }
+{ "doc_id": "3f2a9c1e…", "source_name": "report.pdf", "ingested": 42, "deleted": 57, "superseded": false }
 ```
 
 | Field | Type | Description |
@@ -62,7 +66,8 @@ Indexes one PDF. The document's identity is the SHA-256 of the file's bytes (`do
 | `doc_id` | string | SHA-256 of the PDF (64 hex characters). |
 | `source_name` | string | The display name stored with the chunks. |
 | `ingested` | integer | Number of chunks written to Qdrant, summed over all batches. `0` if the PDF has no extractable text (no batch step runs). |
-| `deleted` | integer | Points removed by `delete-old`: an earlier copy of the same file and, with `replace`, the documents with the same name. |
+| `deleted` | integer | Points removed by `activate`: an earlier copy of the same file and, with `replace`, the documents with the same name. |
+| `superseded` | boolean | `true` if an ingestion of the same document or name, started later, was already active: this run's points were removed and `ingested` is `0`. |
 
 ---
 
@@ -150,7 +155,11 @@ Run output:
 ] }
 ```
 
-One entry per `doc_id`; documents ingested by 0.1.0 have `doc_id: null` and are grouped by name. Sorted by name (case-insensitive), then `doc_id`.
+One entry per `doc_id`; documents ingested by 0.1.0 have `doc_id: null` and are grouped by name. Sorted by name (case-insensitive), then `doc_id`. Ingestions in progress (`active: false`) are not listed.
+
+## 3c. Function `RAG: Clean up ingestions`
+
+Runs daily on `CLEANUP_CRON` (03:00 UTC). One step, `discard-stale-ingests` (`RAGCleanupResult`), removes the points with `active: false` whose ingestion started more than `STALE_INGEST_HOURS` (24) ago: runs that were cancelled or lost before their failure handler ran ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). Run output: `{"discarded": n}`.
 
 ---
 
@@ -160,8 +169,8 @@ One entry per `doc_id`; documents ingested by 0.1.0 have `doc_id: null` and are 
 |---|---|
 | Name | `docs` (`config.QDRANT_COLLECTION`). After a re-index it's an alias of the physical collection `docs_vN`; every operation works through the alias. |
 | Vectors | `dense`: 3072 floats, cosine. `bm25`: sparse, `modifier=idf`, computed from `text` by `backend/sparse.py` (see [ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)). Collections created before 0.4.0 have one unnamed 3072-float vector and are searched dense only until re-indexed. |
-| Point ID | `point_id(doc_id, i)` in `backend/vector_db.py`: `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{i}"))`, with `i` the chunk index in the document. Points ingested by 0.1.0 used the file name instead of `doc_id`. |
-| Payload indexes | `doc_id` and `source`, type keyword, created by `QdrantStorage()` when missing |
+| Point ID | `point_id(doc_id, i, ingest_id)` in `backend/vector_db.py`: `str(uuid.uuid5(uuid.NAMESPACE_URL, f"{doc_id}:{i}:{ingest_id}"))`, with `i` the chunk index in the document and `ingest_id` the ingest run ID. Points stored before 0.4.0 and by the evaluation use `f"{doc_id}:{i}"`; points ingested by 0.1.0 used the file name instead of `doc_id`. |
+| Payload indexes | `doc_id`, `source`, `ingest_id` (keyword), `active` (bool), `ingested_at` (float), created by `QdrantStorage()` when missing |
 
 Payload:
 
@@ -172,6 +181,9 @@ Payload:
 | `chunk_index` | integer | Position of the chunk in the document, from 0. Missing on points ingested by 0.1.0. |
 | `page` | integer | 1-based page the chunk comes from. Missing on points ingested before page numbers were added. |
 | `text` | string | The chunk text. |
+| `ingest_id` | string | ID of the ingestion that stored the point (the run ID). Missing before 0.4.0. |
+| `ingested_at` | float | When that ingestion started, in seconds since the epoch. Missing before 0.4.0. |
+| `active` | boolean | `false` until the ingestion's `activate` step; searches and the library skip `false`. Missing (= visible) before 0.4.0. |
 
 ---
 
@@ -183,10 +195,11 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 |---|---|---|
 | `RAGDocument` | `doc_id: str \| None`, `source: str`, `chunks: int` | One stored document |
 | `RAGDocumentList` | `documents: list[RAGDocument]` | Output of `list-documents` and of the list run |
-| `RAGIngestPlan` | `doc_id: str`, `source_name: str`, `replace: bool`, `num_chunks: int`, `num_pages: int`, `batch_size: int` | Output of `load-and-chunk` |
-| `RAGDeleteResult` | `deleted: int` | Output of `delete-old` |
+| `RAGIngestPlan` | `doc_id: str`, `source_name: str`, `replace: bool`, `num_chunks: int`, `num_pages: int`, `batch_size: int`, `ingest_id: str`, `ingested_at: float` | Output of `load-and-chunk` |
+| `RAGActivateResult` | `deleted: int`, `superseded: bool = False` | Output of `activate` |
+| `RAGCleanupResult` | `discarded: int` | Output of the daily clean-up |
 | `RAGUpsertResult` | `ingested: int` | Output of each `embed-and-upsert-N` |
-| `RAGIngestResult` | `doc_id: str`, `source_name: str`, `ingested: int`, `deleted: int` | Output of the ingest run |
+| `RAGIngestResult` | `doc_id: str`, `source_name: str`, `ingested: int`, `deleted: int`, `superseded: bool = False` | Output of the ingest run |
 | `RAGCitation` | `doc_id: str \| None = None`, `source: str`, `page: int \| None`, `text: str`, `quotes: list[str] = []` | One retrieved passage; `doc_id` is `None` for 0.1.0 points |
 | `RAGSearchResult` | `contexts: list[str]`, `sources: list[str]`, `citations: list[RAGCitation]` | Output of `embed-and-search` |
 | `RAGQueryResult` | `answer: str`, `sources: list[str]`, `num_contexts: int`, `citations: list[RAGCitation]` | Output of the query run |
@@ -219,5 +232,5 @@ A change that breaks one of the contracts above makes one of these tests fail ([
 | LLM response schema and prompt (§ 3.4) | `tests/unit/test_answer.py` (including an exact prompt snapshot) |
 | Point IDs (§ 4) | `tests/unit/test_point_ids.py` (pins a known ID) |
 | Qdrant payload and search output, document list, scoped search (§ 3, § 3b, § 4) | `tests/integration/test_vector_db.py` |
-| Document identity: `delete-old`, `replace`, same-name documents (§ 2, § 4) | `tests/integration/test_document_identity.py` |
+| Document identity and store then switch: `activate`, `replace`, same-name documents, inactive points (§ 2, § 4) | `tests/integration/test_document_identity.py` |
 | UI client API (§ 6) | `tests/unit/test_rag_client.py` |

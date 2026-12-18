@@ -33,17 +33,6 @@ def load_and_chunk_pdf(path: str) -> tuple[list[str], list[int]]:
     return chunks, pages
 
 
-@lru_cache(maxsize=4)
-def load_and_chunk_pdf_cached(path: str, file_hash: str) -> tuple[tuple[str, ...], tuple[int, ...]]:
-    """`load_and_chunk_pdf`, parsed once per file version.
-
-    Every batch step of an ingestion needs the chunks; the cache avoids parsing a large PDF again
-    for each batch. `file_hash` is part of the key, so a changed file is never served from cache.
-    """
-    chunks, pages = load_and_chunk_pdf(path)
-    return tuple(chunks), tuple(pages)
-
-
 @lru_cache(maxsize=1)
 def openai_client() -> OpenAI:
     """Created on first use, so importing this module doesn't need OPENAI_API_KEY."""

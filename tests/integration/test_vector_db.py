@@ -356,3 +356,73 @@ def test_legacy_collection_keeps_working_dense_only(legacy_storage, caplog):
     assert "Re-index it" in caplog.text
     (point,) = legacy_storage.client.retrieve(legacy_storage.collection, [point_id("a.pdf", 0)], with_vectors=True)
     assert point.vector == E1  # stored as before: one unnamed vector
+
+
+# --- Quantization, threshold, deduplication (ADR-0018) -----------------------------------------
+def test_new_collection_is_int8_quantized_with_originals_on_disk(storage):
+    config = storage.client.get_collection(storage.collection).config
+    assert config.quantization_config.scalar.type == "int8"
+    assert config.quantization_config.scalar.always_ram is True
+    assert config.params.vectors[DENSE_VECTOR].on_disk is True
+    assert vector_db.ensure_quantization(storage.client, storage.collection) is False  # already quantized
+
+
+def test_ensure_quantization_updates_an_existing_collection_in_place(qdrant_url):
+    from qdrant_client import QdrantClient
+    from qdrant_client.models import VectorParams
+
+    client = QdrantClient(url=qdrant_url, timeout=10)
+    name = f"{TEST_COLLECTION_PREFIX}{uuid.uuid4().hex[:12]}"
+    client.create_collection(name, vectors_config={DENSE_VECTOR: VectorParams(size=4, distance=Distance.COSINE)})
+    try:
+        assert vector_db.ensure_quantization(client, name) is True
+        config = client.get_collection(name).config
+        assert config.quantization_config.scalar.type == "int8"
+        assert config.params.vectors[DENSE_VECTOR].on_disk is True
+    finally:
+        client.delete_collection(name)
+        client.close()
+
+
+def test_quantized_search_ranks_like_exact_search(storage):
+    """Rescoring with the originals: the quantized dense search returns the exact top-k, in order."""
+    import random
+
+    rng = random.Random(7)
+    vectors = [[rng.gauss(0, 1) for _ in range(4)] for _ in range(200)]
+    storage.upsert(
+        [point_id("r.pdf", i) for i in range(200)], vectors, [payload("r.pdf", i, f"passage {i}") for i in range(200)]
+    )
+    for _ in range(10):
+        q = [rng.gauss(0, 1) for _ in range(4)]
+        exact = sorted(range(200), key=lambda i: -vector_db.cosine(q, vectors[i]))[:5]
+        found = storage.search(q, top_k=5, mode="dense")
+        assert [c["page"] for c in found["citations"]] == exact
+
+
+def test_threshold_drops_passages_unrelated_to_the_question(storage):
+    fill(storage)  # cosine with E1: e1 1.0, mix 0.99, e2 0.0
+    found = storage.search(E1, top_k=3, mode="dense", score_threshold=0.5)
+    assert [c["text"] for c in found["citations"]] == ["e1 text", "mix text"]
+    assert storage.search(E3, top_k=3, mode="dense", score_threshold=0.5)["citations"] == []  # nothing close
+    assert len(storage.search(E1, top_k=3, mode="dense", score_threshold=0)["citations"]) == 3  # off
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "sparse"])
+def test_threshold_applies_to_keyword_matches_too(storage, mode):
+    """A BM25-only match whose embedding is unrelated is dropped as well: RRF and BM25 scores aren't similarities."""
+    fill(storage)
+    found = storage.search(E3, top_k=3, query_text="e2 text", mode=mode, score_threshold=0.5)
+    assert found["citations"] == []
+
+
+def test_duplicates_are_skipped_and_the_next_passage_takes_their_place(storage):
+    text = "The notice period is ninety days from the date of the written notice."
+    storage.upsert(
+        [point_id("a.pdf", 0), point_id("copy.pdf", 0), point_id("b.pdf", 0)],
+        [E1, E1, MIX],
+        [payload("a.pdf", 1, text), payload("copy.pdf", 1, text + " "), payload("b.pdf", 2, "Fees are due monthly.")],
+    )
+    found = storage.search(E1, top_k=2, mode="dense")
+    assert len(found["citations"]) == 2
+    assert {c["source"] for c in found["citations"]} in ({"a.pdf", "b.pdf"}, {"copy.pdf", "b.pdf"})
