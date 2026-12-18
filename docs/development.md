@@ -198,7 +198,7 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 | T8 | Ask something not in the PDF | The answer says the documents don't contain it; no source listed, caption "No source quoted · N passages retrieved" |
 | T9 | Set "Passages to retrieve" to 1, then ask | "1 passages"; the `embed-and-search` output in Inngest has one context |
 | T10 | Stop Qdrant, ask a question | The run fails and retries in Inngest; the UI shows "Couldn't get an answer: the run failed…" |
-| T11 | Clear chat | History empty; documents still searchable |
+| T11 | Clear chat, then **Clear** in the confirmation | History empty; documents still searchable |
 | T12 | Restart everything, ask about a PDF ingested earlier | Answered; source preview still works (file is in `uploads/<doc_id>/`) |
 | T13 | Ingest `GraphTheory.pdf`. Make a 1-page copy with the same name (`mkdir -p short && uv run python -c "import pymupdf; d=pymupdf.open('GraphTheory.pdf'); d.select([0]); d.save('short/GraphTheory.pdf')"`) and ingest it with *Replace* on | The status says the previous version was replaced. In the Qdrant dashboard, filtering `source = GraphTheory.pdf` shows only the new chunk count, all with the new `doc_id`; `uploads/` has only the new folder for that name. A question about page 2+ no longer cites it |
 | T14 | Turn *Replace* off and ingest the original `GraphTheory.pdf` again. Ask a question covered by page 1 | Two `uploads/<doc_id>/GraphTheory.pdf` folders; the sidebar lists both with a short ID. Sources lists two `GraphTheory.pdf · xxxxxx` entries when both are retrieved, and each preview opens its own PDF (one page vs. full) |
@@ -207,6 +207,7 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 | T17 | With `GraphTheory.pdf` and an unrelated PDF stored and both checked, ask about graph theory | Sources lists only `GraphTheory.pdf`; the caption still counts all passages retrieved |
 | T18 | Reload the page | The library lists every stored document with its chunk count (0.1.0 ones marked *0.1.0*); a `RAG: List documents` run appears in Inngest; clicking a name opens the whole document; ingesting a file adds it, checked; **↻** reloads |
 | T19 | Uncheck every document except one and ask a question; then click **None** | The question shows "Asked about 1 of N documents"; the `embed-and-search` output in Inngest has only passages of that document. With nothing checked, the chat input is disabled |
+| T20 | On an empty chat with documents stored, click **None**, then **All**, then a suggested question | With nothing checked the header chip reads "No document selected" in amber and the suggestions are disabled; with all checked it reads "Searching all N documents", and the clicked question is asked as if typed |
 
 ---
 

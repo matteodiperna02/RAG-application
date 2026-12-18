@@ -15,7 +15,7 @@ from rag_application.ui.library import doc_key, doc_label, scope
 from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations, quoted_groups
 from rag_application.ui.uploads import remove_other_versions, same_name_conflicts, save_upload
 
-st.set_page_config(page_title=" RAG Application", page_icon="📄", layout="centered")
+st.set_page_config(page_title="RAG Application", page_icon=":material/menu_book:", layout="centered")
 
 ss = st.session_state
 ss.setdefault("messages", [])  # chat history: {"role", "content", "sources", "num_contexts", "citations", "error", "scope_note"}
@@ -80,7 +80,7 @@ def ingest(files, replace: bool) -> None:
     load_library()  # also after a partial failure: the files that succeeded are stored
     if failed:
         return
-    st.toast(f"Ingested {len(files)} file(s)", icon="✅")
+    st.toast(f"Ingested {len(files)} file(s)", icon=":material/check_circle:")
     ss.uploader_key += 1
     st.rerun()
 
@@ -117,8 +117,53 @@ HIDPI = 2  # images are rendered at twice their on-screen size, so text stays sh
 # so that the drawer fits in the viewport without scrolling; the image area scrolls instead.
 CHROME_EVIDENCE, CHROME_DOCUMENT = 340, 230
 
+STARTER_QUESTIONS = [  # shown on an empty chat; generic enough for any document
+    "Summarize the key points",
+    "What are the main dates and deadlines?",
+    "Which terms are defined, and how?",
+]
+
+# Main area: header, empty state, source chips, preview drawer. Like SIDEBAR_CSS, no fixed text or
+# background colours: text inherits the theme, surfaces are semi-transparent tints of the indigo accent.
 PREVIEW_CSS = """
 <style>
+/* Header: title, subtitle and a chip that says which documents the next question searches */
+.app-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  padding: 0.25rem 0 0.9rem; margin-bottom: 0.5rem; border-bottom: 1px solid rgba(128, 128, 128, 0.22); }
+.app-title { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin: 0; padding: 0; }
+.app-sub { font-size: 0.92rem; opacity: 0.75; margin: 0.2rem 0 0; line-height: 1.5; }
+.scope-chip { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; font-size: 0.82rem;
+  font-weight: 550; padding: 0.3rem 0.7rem; border-radius: 999px;
+  background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.3); }
+.scope-chip .scope-dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #6366F1; }
+.scope-chip.is-warn { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.45); }
+.scope-chip.is-warn .scope-dot { background: #F59E0B; }
+
+/* Empty state: three numbered steps */
+.empty { padding: 1.25rem 1.25rem 0.5rem; border-radius: 0.85rem; border: 1px solid rgba(128, 128, 128, 0.22);
+  background: rgba(99, 102, 241, 0.04); margin: 0.5rem 0 0.75rem; }
+.empty h2 { font-size: 1.05rem; font-weight: 650; margin: 0 0 0.75rem; padding: 0; }
+.empty ol { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.empty li { counter-increment: step; display: flex; gap: 0.75rem; align-items: baseline; margin: 0 0 0.75rem;
+  line-height: 1.5; font-size: 0.95rem; }
+.empty li::before { content: counter(step); flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  display: inline-grid; place-items: center; font-size: 0.8rem; font-weight: 650; color: #fff; background: #4F46E5; }
+.empty li span { opacity: 0.8; }
+
+/* Sources under an answer: one outlined chip per quoted document */
+[class*="st-key-src_list_"] button { border: 1px solid rgba(99, 102, 241, 0.35) !important; border-radius: 999px;
+  padding: 0.2rem 0.75rem; min-height: 2rem; transition: background 150ms ease-out, border-color 150ms ease-out; }
+[class*="st-key-src_list_"] button:hover { background: rgba(99, 102, 241, 0.1); border-color: rgba(99, 102, 241, 0.6) !important; }
+
+/* A visible ring on keyboard focus for the custom-styled buttons (chips, library rows) */
+[class*="st-key-src_list_"] button:focus-visible, [class*="st-key-lib_"] button:focus-visible {
+  outline: 2px solid #6366F1; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="st-key-src_list_"] button, [class*="st-key-lib_row_"] { transition: none !important; }
+  .stDialog { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+
 .stDialog { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .pv-viewer { overflow: auto; border: 1px solid rgba(128, 128, 128, 0.25); border-radius: 0.5rem; }
 .pv-viewer img { display: block; max-width: none; margin: 0 auto; }
@@ -156,7 +201,7 @@ SIDEBAR_CSS = f"""
   box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
 }}
 .sb-name {{ font-weight: 650; font-size: 0.98rem; letter-spacing: -0.01em; line-height: 1.2; }}
-.sb-sub {{ font-size: 0.78rem; opacity: 0.6; line-height: 1.2; }}
+.sb-sub {{ font-size: 0.8rem; opacity: 0.72; line-height: 1.3; }}
 
 /* Sections as cards (the card colour is the theme's sidebar secondaryBackgroundColor) */
 [data-testid="stSidebar"] [data-testid="stExpander"] details {{
@@ -179,7 +224,7 @@ SIDEBAR_CSS = f"""
 .st-key-lib_toolbar button p {{ font-size: 0.8rem; }}
 
 /* Footer */
-.sb-status {{ display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.76rem; opacity: 0.65; }}
+.sb-status {{ display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; opacity: 0.75; }}
 .sb-dot {{ width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #22C55E; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }}
 .st-key-sb_footer {{ padding: 0.5rem 0.2rem 0; border-top: 1px solid rgba(128, 128, 128, 0.22); margin-top: 0.25rem; }}
 </style>
@@ -277,7 +322,7 @@ def open_preview(path: Path, citations: list[dict]) -> None:
     for k in ("pv_evidence", "pv_page"):
         ss.pop(k, None)
 
-    @st.dialog(path.name, width=PREVIEW_WIDTH, position="right", icon="📄")
+    @st.dialog(path.name, width=PREVIEW_WIDTH, position="right", icon=":material/picture_as_pdf:")
     def _preview() -> None:
         modified = path.stat().st_mtime
         snippets, quoted = evidence_snippets(citations)
@@ -333,41 +378,72 @@ def render_sources(m: dict, msg_index: int) -> None:
         st.caption(" · ".join(filter(None, ["No source quoted", retrieved])))
         return
     st.caption(" · ".join(filter(None, [f"Sources · {len(groups)} file(s)", retrieved])))
-    for i, g in enumerate(groups):
-        cits = g.citations
-        path = find_source_file(cits[0]["source"], g.doc_id)
-        pages = sorted({c["page"] for c in cits if c.get("quotes") and c.get("page")})
-        text = f"📄 {g.label}" + (f" · p. {', '.join(map(str, pages))}" if pages else "")
-        if path is None:
-            st.caption(f"{text} (file not found, no preview)")
-        elif st.button(text, key=f"src_{msg_index}_{i}", help="Show the evidence in this PDF", type="tertiary"):
-            open_preview(path, cits)
+    # Chips that wrap onto the next line; a click opens the evidence drawer
+    with st.container(horizontal=True, wrap=True, gap="small", key=f"src_list_{msg_index}"):
+        for i, g in enumerate(groups):
+            cits = g.citations
+            path = find_source_file(cits[0]["source"], g.doc_id)
+            pages = sorted({c["page"] for c in cits if c.get("quotes") and c.get("page")})
+            text = g.label + (f" · p. {', '.join(map(str, pages))}" if pages else "")
+            if path is None:
+                st.caption(f":material/link_off: {text} (file not found, no preview)")
+            elif st.button(
+                text, key=f"src_{msg_index}_{i}", icon=":material/picture_as_pdf:", type="tertiary",
+                help="Show the evidence in this PDF",
+            ):
+                open_preview(path, cits)
 
 
 def render_message(m: dict, msg_index: int) -> None:
     with st.chat_message(m["role"]):
         if m.get("error"):
-            st.error(m["content"])
+            st.error(m["content"], icon=":material/error:")
             return
         st.markdown(m["content"])
         if m.get("scope_note"):
-            st.caption(m["scope_note"])
+            st.caption(f":material/filter_list: {m['scope_note']}")
         if m["role"] == "assistant":
             render_sources(m, msg_index)
 
 
 # --- Backend check -----------------------------------------------------------
+def header(chip: str, warn: bool = False) -> None:
+    """Page title and subtitle, with a chip on the right saying what the next question searches."""
+    st.html(
+        '<div class="app-head"><div><h1 class="app-title">Ask your documents</h1>'
+        '<p class="app-sub">Answers use only your ingested PDFs and cite the passages they quote.</p></div>'
+        f'<span class="scope-chip{" is-warn" if warn else ""}" role="status">'
+        f'<span class="scope-dot" aria-hidden="true"></span>{escape(chip)}</span></div>'
+    )
+
+
+def plural(n: int, noun: str) -> str:
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def use_starter() -> None:
+    """A starter question was clicked: ask it on this rerun and clear the pills."""
+    if ss.get("starter"):
+        ss.pending_question = ss.starter
+        ss.starter = None
+
+
+st.html(PREVIEW_CSS)  # header, empty state, source chips, focus rings, preview drawer
+
+# --- Backend check -----------------------------------------------------------
 if not rag_client.is_dev_server_up():
-    st.title("📄 Ask your PDFs")
+    header("Backend offline", warn=True)
     st.error(
         f"Can't reach the Inngest dev server at {rag_client.INNGEST_DEV_URL}. "
-        "Start the backend (see the README), then reload this page."
+        "Start the backend with `./start.sh` (or by hand, as below), then try again.",
+        icon=":material/cloud_off:",
     )
     st.code(
         "uv run uvicorn rag_application.backend.main:app --reload --port 8010\n"
         "npx inngest-cli@latest dev -u http://127.0.0.1:8010/api/inngest --no-discovery",
         language="bash",
     )
+    st.button("Try again", icon=":material/refresh:", type="primary")  # a click reruns the check
     st.stop()
 
 if "library" not in ss:
@@ -460,34 +536,64 @@ with st.sidebar:
 
     # Footer
     with st.container(horizontal=True, vertical_alignment="center", key="sb_footer"):
-        st.html('<span class="sb-status"><span class="sb-dot"></span>Backend connected</span>')
+        st.html('<span class="sb-status"><span class="sb-dot" aria-hidden="true"></span>Backend connected</span>')
         st.space("stretch")
-        if ss.messages and st.button("Clear chat", icon=":material/delete_sweep:", type="tertiary", key="clear_chat"):
-            ss.messages = []
-            st.rerun()
+        if ss.messages:
+            # Confirm first: the conversation can't be restored
+            with st.popover("Clear chat", icon=":material/delete_sweep:", type="tertiary", key="clear_chat"):
+                st.caption("Delete this conversation? Your documents stay in the library.")
+                if st.button("Clear", type="primary", icon=":material/delete:", key="clear_chat_confirm", width="stretch"):
+                    ss.messages = []
+                    st.rerun()
 
 # --- Main: chat --------------------------------------------------------------
-st.html(PREVIEW_CSS)  # blurred backdrop behind the preview drawer, image viewer styles
-st.title("RAG-APPLICATION")
-st.caption("Answers use only your ingested documents and list their sources.")
+selected = selected_keys()
+fields = scope(ss.library, selected)
+n_docs = len(ss.library)
+nothing_selected = bool(ss.library) and not selected
+if ss.library_error:
+    header("Searching all documents")
+elif not n_docs:
+    header("No documents yet", warn=True)
+elif nothing_selected:
+    header("No document selected", warn=True)
+elif not fields:
+    header(f"Searching all {plural(n_docs, 'document')}" if n_docs > 1 else "Searching 1 document")
+else:
+    header(f"Searching {len(selected)} of {plural(n_docs, 'document')}")
 
 if preview_path := ss.pop("preview_path", None):  # a document clicked in the library
     open_preview(preview_path, [])
 
-if not ss.messages:
-    st.info(
-        "Add a PDF in the sidebar, then ask a question below. Every document in the library is searchable; "
-        "uncheck the ones you want to leave out."
-    )
+if not ss.messages and not ss.get("pending_question"):
+    if n_docs or ss.library_error:
+        st.html(
+            '<div class="empty"><h2>What would you like to know?</h2><ol>'
+            "<li><div>Ask a question below <span>— in your own words, about the selected documents.</span></div></li>"
+            "<li><div>Open a source under the answer <span>to see the quoted passage highlighted in the PDF.</span></div></li>"
+            "<li><div>Narrow the search <span>by unchecking documents in the sidebar Library.</span></div></li>"
+            "</ol></div>"
+        )
+        st.pills(
+            "Try asking", STARTER_QUESTIONS, key="starter", on_change=use_starter, disabled=nothing_selected,
+        )
+    else:
+        st.html(
+            '<div class="empty"><h2>Start by adding a document</h2><ol>'
+            "<li><div>Add PDFs <span>in the sidebar, under <b>Add documents</b>, then click <b>Ingest</b>.</span></div></li>"
+            "<li><div>Choose what to search <span>by checking documents in the <b>Library</b>.</span></div></li>"
+            "<li><div>Ask a question <span>below: every answer cites the passages it used.</span></div></li>"
+            "</ol></div>"
+        )
 
 for i, m in enumerate(ss.messages):
     render_message(m, i)
 
-selected = selected_keys()
-fields = scope(ss.library, selected)
-nothing_selected = bool(ss.library) and not selected
 placeholder = "Select at least one document in the sidebar" if nothing_selected else "Ask a question about your documents"
-if question := st.chat_input(placeholder, disabled=nothing_selected):
+question = st.chat_input(placeholder, disabled=nothing_selected)
+if not question and not nothing_selected:
+    question = ss.pop("pending_question", None)  # a starter question clicked above
+if question:
     user_msg = {"role": "user", "content": question}
     if fields:
         user_msg["scope_note"] = f"Asked about {len(selected)} of {len(ss.library)} documents"
