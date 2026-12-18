@@ -17,6 +17,8 @@ qdrant_storage/
 qdrant_backups/
 # PDFs uploaded through the UI
 uploads/
+# parsed chunks written by the ingest function (ADR-0017)
+chunks/
 
 # test and coverage output
 .pytest_cache/

@@ -187,3 +187,9 @@ def test_llm_request_body_is_what_the_query_function_sends():
         ],
         "response_format": ANSWER_FORMAT,
     }
+
+
+def test_user_prompt_without_passages_says_so():
+    """Every passage below the similarity threshold (ADR-0018): the model is told there is nothing."""
+    prompt = build_user_prompt("What is a tree?", [])
+    assert "Passages:\n(none: nothing in the documents is close to the question)\n\nQuestion: What is a tree?" in prompt

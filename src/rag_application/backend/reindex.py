@@ -1,6 +1,11 @@
 """Re-index a collection into the current schema, behind an alias, without calling OpenAI (ADR-0016).
 
     uv run python -m rag_application.backend.reindex [--collection docs] [--dry-run] [--keep-old] [--no-backup]
+    uv run python -m rag_application.backend.reindex --quantize [--collection docs]
+
+`--quantize` only turns on int8 quantization of the dense vectors, in place (ADR-0018): nothing is copied,
+and searches keep working while Qdrant builds the quantized vectors. A copy made by the re-index below is
+quantized already.
 
 The app always uses the name in QDRANT_COLLECTION (`docs`). After the first re-index that name is an
 alias of a physical collection `docs_v2`, then `docs_v3`, ... Each run:
@@ -37,7 +42,7 @@ from qdrant_client.models import (
 )
 
 from rag_application.backend.sparse import encode_document
-from rag_application.backend.vector_db import create_hybrid_collection, is_hybrid
+from rag_application.backend.vector_db import create_hybrid_collection, ensure_quantization, is_hybrid, is_quantized
 from rag_application.config import DENSE_VECTOR, QDRANT_COLLECTION, QDRANT_URL, SPARSE_VECTOR
 
 BATCH = 256  # points read and written per request
@@ -179,7 +184,8 @@ def describe(client: QdrantClient, name: str) -> str:
     info = client.get_collection(physical)
     kind = f"alias of {target}" if target else "collection"
     schema = "hybrid (dense + BM25)" if is_hybrid(info) else "dense only (created before hybrid search)"
-    return f"{name}: {kind}, {schema}, {info.points_count} points"
+    quantized = "int8-quantized" if is_quantized(info) else "not quantized"
+    return f"{name}: {kind}, {schema}, {quantized}, {info.points_count} points"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -189,12 +195,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="only describe what would happen")
     parser.add_argument("--keep-old", action="store_true", help="keep the previous collection when switching an alias")
     parser.add_argument("--no-backup", action="store_true", help="don't download a snapshot before deleting a collection")
+    parser.add_argument("--quantize", action="store_true", help="only turn on int8 quantization in place, copy nothing")
     args = parser.parse_args(argv)
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     client = QdrantClient(url=args.url, timeout=60)
     try:
         print("Now:  " + describe(client, args.collection))
+        if args.quantize:
+            if args.dry_run:
+                print("Would turn on int8 quantization in place.")
+                return 0
+            target = alias_target(client, args.collection) or args.collection
+            changed = ensure_quantization(client, target)
+            print(f"{'Quantization turned on for' if changed else 'Already quantized:'} {target}.")
+            print("Now:  " + describe(client, args.collection))
+            return 0
         if args.dry_run:
             print(f"Would copy into {next_version_name(client, args.collection)} and point {args.collection} at it.")
             return 0

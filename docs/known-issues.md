@@ -1,6 +1,6 @@
 # Known issues and roadmap
 
-Status as of version 0.3.0 (2026-12-13).
+Status as of version 0.3.0 (2026-12-13), with the changes of the unreleased 0.4.0.
 
 ---
 
@@ -12,9 +12,7 @@ Status as of version 0.3.0 (2026-12-13).
 | KI-5 | Architecture | The event carries a local file path, so the backend must share the UI's filesystem. | Can't run UI and backend on different machines. | — |
 | KI-6 | Query | Questions are answered one by one, without chat history. | Follow-ups like "and the second one?" lack context. | Ask self-contained questions. |
 | KI-7 | UI | Stored documents can be listed, opened and selected in the sidebar's library, but not deleted from the UI. | Removing a document needs the Qdrant dashboard. | Qdrant dashboard → filter by `doc_id` or `source` → delete. |
-| KI-8 | Operations | No throttling, rate limiting or concurrency limits configured, although Inngest supports them. | Many uploads at once can hit OpenAI rate limits (retried by Inngest). | [development.md § 6.2](development.md#62-add-flow-control) |
 | KI-9 | Security | Dev mode only: no authentication, no Inngest signing key. | Must not be exposed on a network. | Run locally. |
-| KI-12 | Ingest | With *Replace* on, a document is deleted before its new version is stored: while it's re-ingested it's partly or fully missing from search, and a re-ingestion that fails after `delete-old` leaves it partly indexed ([ADR-0012](adr/0012-content-hash-document-identity.md)). | A few seconds without that document; after a failure, incomplete answers. | Ingest it again. |
 | KI-13 | Ingest | Points ingested by 0.1.0 have no `doc_id`. Re-uploading such a file with *Replace* off keeps the old and new copies. | Duplicated passages; the file appears twice under **Sources**. | Re-upload it with *Replace* on, or start clean. |
 | KI-14 | Query | BM25 stemming and stop words are English ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)). | In other languages, plurals and verb forms don't match each other in the keyword half of hybrid search; exact words, codes and the dense half work. | Set `BM25_LANGUAGE` (stemmer only) and re-index, for a corpus in one language. |
 | KI-11 | Config | The UI sends events through the Inngest SDK default URL; `INNGEST_DEV_URL` affects only health check and polling. | Moving the dev server off port 8288 needs `INNGEST_BASE_URL` too. | Keep the default port. |
@@ -48,7 +46,7 @@ Requests from a manual test of 0.2.0, where an unrelated PDF was listed as a sou
 
 Ordered by priority.
 
-1. **Flow control:** throttle and rate limit on `rag/ingest_pdf`, concurrency on `rag/query_pdf_ai` (KI-8).
+1. ✅ **Flow control** (KI-8) and **store-then-switch ingestion** (KI-12): done for 0.4.0 ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)).
 2. **Document management:** delete stored documents from the UI (KI-7). Listing, opening and selecting them is done (0.3.0, [ADR-0013](adr/0013-document-library-and-scoped-questions.md)).
 3. **Conversation:** pass recent messages to the query function (KI-6).
 4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
@@ -62,6 +60,8 @@ Ideas that aren't planned for a version yet are in [future-features.md](future-f
 
 | Version | Issue | Resolution |
 |---|---|---|
+| 0.4.0 | **KI-12:** with *Replace* on, a document was deleted before its new version was stored, so it was missing from search during re-ingestion, and stayed partly indexed if the run failed. | Store then switch: new points are stored inactive and `activate` switches them in and removes the old version in one Qdrant request; a failed run's points are discarded by its failure handler and by a daily clean-up ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). |
+| 0.4.0 | **KI-8:** no flow control configured. | Ingestion: at most 4 batch steps at once across all runs, 20 new runs per minute; questions: at most 10 at once ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). |
 | 0.2.0 | **KI-1:** re-ingesting a file with fewer chunks left the old extra chunks in Qdrant. | Step `delete-old` removes a document's earlier points before storing the new ones ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
 | 0.2.0 | **KI-4:** two different files with the same name overwrote each other, in `uploads/` and in Qdrant. | Identity = SHA-256 of the bytes (`doc_id`); point IDs from `doc_id`; uploads in `uploads/<doc_id>/`; a *Replace documents with the same name* option ([ADR-0012](adr/0012-content-hash-document-identity.md)). |
 | 0.2.0 | **KI-10:** no automated tests; regressions were caught only by the manual test plan. | pytest suite: unit tests without network, integration tests on a temporary Qdrant collection, a smoke test of `/api/inngest`, Inngest functions through the mocked runner ([ADR-0011](adr/0011-testing-strategy.md)). |

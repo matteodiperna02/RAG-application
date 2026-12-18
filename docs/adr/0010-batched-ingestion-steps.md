@@ -1,6 +1,8 @@
 # 0010. Ingest in batches, one Inngest step per batch
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [0017](0017-parallel-store-then-switch-ingestion.md)
+
+> **Amended by [ADR-0017](0017-parallel-store-then-switch-ingestion.md) (2026-12-18):** the batches now run in parallel and read their chunks from `chunks/<doc_id>.json`, written by `load-and-chunk`, instead of the in-process `load_and_chunk_pdf_cached`.
 - **Date:** 2026-12-08
 
 ## Context

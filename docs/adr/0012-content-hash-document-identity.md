@@ -1,6 +1,8 @@
 # 0012. A document is identified by the hash of its bytes
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [0017](0017-parallel-store-then-switch-ingestion.md)
+
+> **Amended by [ADR-0017](0017-parallel-store-then-switch-ingestion.md) (2026-12-18):** `delete-old` is replaced by `activate`: new points are stored inactive and the old version is deleted only when they are switched in (KI-12). Point IDs include the ingestion ID, and ingestions of the same name are no longer queued one at a time: the one started last wins.
 - **Date:** 2026-12-13
 
 ## Context

@@ -1,6 +1,8 @@
 # 0004. Deterministic point IDs for idempotent ingestion
 
-- **Status:** Accepted, input amended by [0012](0012-content-hash-document-identity.md)
+- **Status:** Accepted, input amended by [0012](0012-content-hash-document-identity.md) and [0017](0017-parallel-store-then-switch-ingestion.md)
+
+> **Amended by [ADR-0017](0017-parallel-store-then-switch-ingestion.md) (2026-12-18):** ingested points use `uuid5("<doc_id>:<i>:<ingest_id>")`, so a new version can be stored next to the old one until it's switched in. IDs stay deterministic within a run, so a retried step overwrites its own points.
 - **Date:** 2026-12-08
 
 > **Amended by [ADR-0012](0012-content-hash-document-identity.md) (2026-12-13):** the formula is unchanged, but its input is now the document's `doc_id` (the SHA-256 of the PDF), not the file name. Ingestion deletes a document's earlier points before storing new ones, so the KI-1 and KI-4 consequences below are resolved.

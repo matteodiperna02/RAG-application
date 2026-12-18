@@ -65,7 +65,10 @@ def ingest(files, replace: bool) -> None:
             if replace:
                 remove_other_versions(f.name, doc_id)
             replaced = replace and out["deleted"] > 0
-            if out["ingested"] == 0:
+            if out["superseded"]:
+                # A newer upload of the same document or name finished first and was kept (ADR-0017)
+                st.write(f"**{f.name}**: a newer upload of this document was kept instead.")
+            elif out["ingested"] == 0:
                 failed = True
                 st.warning(
                     f"{f.name}: no text found (scanned PDF?), nothing was indexed."

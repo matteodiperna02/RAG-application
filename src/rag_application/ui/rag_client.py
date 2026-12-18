@@ -94,11 +94,12 @@ def ingest_pdf(path: Path, source_name: str, replace: bool = True, timeout_s: fl
     """Index a PDF. Large PDFs can take several minutes.
 
     `replace`: also remove the stored documents with the same name (ADR-0012).
-    Returns the run output {"doc_id", "source_name", "ingested", "deleted"}; missing counts are 0.
+    Returns the run output {"doc_id", "source_name", "ingested", "deleted", "superseded"}; missing counts
+    are 0 and `superseded` False (outputs of backends before 0.4.0).
     """
     data = {"pdf_path": str(path.resolve()), "source_name": source_name, "replace": replace}
     out = _wait_for_output(_send("rag/ingest_pdf", data), timeout_s)
-    return {"ingested": 0, "deleted": 0, **out}
+    return {"ingested": 0, "deleted": 0, "superseded": False, **out}
 
 
 def ask(

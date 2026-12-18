@@ -15,6 +15,8 @@ All settings live in [src/rag_application/config.py](../src/rag_application/conf
 | `QDRANT_COLLECTION` | no | `docs` | backend | Collection (or alias) holding the chunks. |
 | `RAG_SEARCH_MODE` | no | `hybrid` | backend, evaluation | `hybrid` (dense + BM25, fused with RRF), `dense` or `sparse` ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)). Any other value stops the app at start. |
 | `INNGEST_DEV_URL` | no | `http://127.0.0.1:8288` | UI | Inngest dev server, for the health check and for polling run results. |
+| `RAG_SCORE_THRESHOLD` | no | `0.2` | backend, evaluation | Minimum cosine similarity between a passage's embedding and the question; passages below it aren't sent to the model, even if fewer than `top_k` remain. `0` turns it off. Calibrated for `text-embedding-3-large` ([ADR-0018](adr/0018-quantization-threshold-dedup.md)). |
+| `RAG_CHUNKS_DIR` | no | `chunks` | backend | Folder where `load-and-chunk` writes the parsed chunks of each document, `<doc_id>.json`, read by every batch step and by later ingestions of the same file ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). Relative paths are resolved from the folder uvicorn is started in. Safe to delete: files are made again from the PDFs. |
 | `RAG_UPLOADS_DIR` | no | `uploads` | UI | Folder where uploaded PDFs are saved, each as `<doc_id>/<file name>` (`doc_id` = SHA-256 of the file). Relative paths are resolved from the folder Streamlit is started in. |
 | `QDRANT_TEST_URL` | no | `http://localhost:6333` | tests | Qdrant used by the integration tests (on temporary `test_*` collections). |
 | `RUN_OPENAI_TESTS` | no | unset | tests | `1` runs the paid tests marked `openai`, with the real `OPENAI_API_KEY`. |
@@ -43,10 +45,17 @@ The Inngest SDK reads its own variables too (for example `INNGEST_EVENT_KEY`, `I
 | `LLM_MAX_TOKENS` | `1024` | Maximum length of the answer JSON. |
 | `LLM_TEMPERATURE` | `0.2` | Low, so answers stay close to the passages. |
 | `CHUNK_SIZE` | `1000` | **Tokens** per chunk (`SentenceSplitter`), not characters. |
-| `CHUNK_OVERLAP` | `200` | Tokens shared by consecutive chunks. Takes effect for documents ingested afterwards. |
+| `CHUNK_OVERLAP` | `200` | Tokens shared by consecutive chunks. Takes effect for documents ingested afterwards (stored chunks made with other settings are ignored and made again). |
 | `EMBED_BATCH_SIZE` | `100` | Chunks per OpenAI embeddings request, per Qdrant upsert and per `embed-and-upsert-N` step. Limits: OpenAI 2048 inputs and 300k tokens per request; Qdrant 32 MB per request (about 100 vectors of 3072 floats take a few MB). Lower it if you hit rate limits. |
+| `INGEST_PARALLEL_STEPS` | `4` | Concurrency of `RAG: Ingest PDF`: batch steps running at the same time, across all ingestions. Also bounds the parallel requests to the embeddings API: lower it if you hit OpenAI rate limits. |
+| `INGEST_THROTTLE_PER_MINUTE` | `20` | Ingestions started per minute at most; the others wait in Inngest's queue (KI-8). |
+| `QUERY_CONCURRENCY` | `10` | Questions answered at the same time at most; the others are queued (KI-8). |
+| `STALE_INGEST_HOURS` | `24` | The daily clean-up removes the points of ingestions never activated that started longer ago than this. |
+| `CLEANUP_CRON` | `"0 3 * * *"` | When `RAG: Clean up ingestions` runs (cron, UTC). |
 | `DEFAULT_TOP_K` | `5` | Default passages per question, for the event and the UI slider. |
 | `HYBRID_PREFETCH` | `50` | Candidates taken from dense and from BM25 search before fusion (at least `top_k`). |
+| `DEDUP_JACCARD` | `0.8` | A passage whose words overlap a better-ranked one this much (Jaccard) is skipped as a duplicate. |
+| `QUANTIZATION_OVERSAMPLING` | `2.0` | Candidates chosen with the int8 vectors, as a multiple of the limit, then rescored with the originals. |
 | `DENSE_VECTOR`, `SPARSE_VECTOR` | `"dense"`, `"bm25"` | Names of the vectors in the collection. Changing them needs a re-index. |
 | `BM25_K1`, `BM25_B`, `BM25_AVG_LEN` | `1.2`, `0.75`, `256` | BM25 term-frequency saturation, length normalization, assumed average chunk length (tokens after stop-word removal). Changing them needs a re-index ([development.md § 6.5](development.md#65-re-index-the-collection)). |
 | `BM25_LANGUAGE` | `"english"` | Snowball stemmer. Stop words are English whatever the setting (KI-14). Needs a re-index. |

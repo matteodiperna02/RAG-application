@@ -114,7 +114,7 @@ uv run pytest
 | `RUN_OPENAI_TESTS=1 uv run pytest -m openai` | the paid end-to-end test (a fraction of a cent) | a real key in `.env` |
 | `RUN_EVAL=1 uv run pytest -m eval` | the evaluation suite on the golden set, against `eval/baseline.json` ([§ 7](#7-evaluation)) | Qdrant and a real key in `.env`; well under one US dollar |
 
-The whole suite takes a few seconds (under 1 s without Qdrant). There is no CI: run it locally.
+The whole suite takes a few seconds (under 1 s without Qdrant). CI runs it on every push and pull request on GitHub ([.github/workflows/tests.yml](../.github/workflows/tests.yml)): unit, smoke and integration tests against a Qdrant service container; the run fails if the integration tests were skipped. The paid tests stay skipped there (no OpenAI key).
 
 ### 4.2 Layout
 
@@ -124,7 +124,8 @@ tests/
 ├── pdf_factory.py               builds test PDFs with PyMuPDF (no binary fixtures in git)
 ├── unit/                        no network, no servers
 │   ├── test_answer.py           prompt, answer JSON parsing, quote attachment (backend/answer.py)
-│   ├── test_chunking.py         load_and_chunk_pdf, its cache, file_sha256
+│   ├── test_chunking.py         load_and_chunk_pdf, file_sha256
+│   ├── test_chunk_store.py      chunks/<doc_id>.json: write, read, stale settings
 │   ├── test_embeddings.py       embed_texts batching, lazy OpenAI client
 │   ├── test_eval_*.py           evaluation: golden set and its PDFs, metrics, judge, runner, report, CLI
 │   ├── test_evidence.py         word normalization, matching, find_evidence, page rendering
@@ -154,7 +155,7 @@ tests/
 | Network | `pytest-socket` blocks every socket (`--disable-socket` in `pyproject.toml`). A unit test that reaches the network fails with `SocketBlockedError`. |
 | Qdrant | Tests marked `integration` may connect to `localhost` only. The `qdrant_url` fixture skips them if Qdrant isn't reachable. Each test creates a collection `test_<random>` with 4-dimensional vectors and deletes it afterwards; leftovers from a killed run are deleted at the start of the next run, so don't run two test sessions against the same Qdrant at once. |
 | OpenAI | The `fake_openai` fixture replaces `data_loader.openai_client()` with a fake that records every request and returns predictable vectors. Only tests marked `openai` use the real API, and only with `RUN_OPENAI_TESTS=1`. |
-| Caches | `load_and_chunk_pdf_cached` and `openai_client` are cleared before and after every test. |
+| Caches | `openai_client` and the backend's `storage()` are cleared before and after every test; each test gets its own empty chunk store (`CHUNKS_DIR` in `tmp_path`). |
 
 ### 4.4 Writing a new test
 
@@ -172,8 +173,8 @@ Some tests fail on purpose when a decision changes. Update them only when the ch
 | Test | Guards |
 |---|---|
 | `test_point_ids.py::test_point_id_known_value` | The point ID formula. Changing it gives every stored document new IDs on its next ingestion. |
-| `test_document_identity.py` | Document identity ([ADR-0012](adr/0012-content-hash-document-identity.md)): no stale chunks after re-ingesting a shorter file (KI-1), same-name files coexist with *replace* off (KI-4), legacy 0.1.0 points are removed by *replace*. They fail if `delete-old` is removed. |
-| `test_functions.py::test_ingest_concurrency_config` | One ingestion per `source_name` at a time, so two runs never delete each other's points. |
+| `test_document_identity.py` | Document identity ([ADR-0012](adr/0012-content-hash-document-identity.md)): no stale chunks after re-ingesting a shorter file (KI-1), same-name files coexist with *replace* off (KI-4), legacy 0.1.0 points are removed by *replace*. Store then switch ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)): an ingestion in progress is invisible and the old version stays whole, a failed run leaves the old version and its points are discarded, the ingestion started last wins, clean-up of stale ingestions. |
+| `test_functions.py::test_ingest_flow_control_config` | Batch steps bounded by `INGEST_PARALLEL_STEPS` with no key (a per-name key would serialize a run's own batches), ingestions throttled. |
 | `test_answer.py::test_user_prompt_snapshot` | The exact prompt text. |
 | `test_answer.py::test_answer_format_schema_is_strict` | The strict JSON schema required by OpenAI structured outputs. |
 | `test_inngest_endpoint.py` | Function IDs and event names used by the UI and the dashboard. |
@@ -190,7 +191,7 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 |---|---|---|
 | T1 | `curl http://127.0.0.1:8010/api/inngest` | `"function_count": 3`, `"mode": "dev"` |
 | T2 | Open the UI with the Inngest dev server stopped | Error "Can't reach the Inngest dev server" and the start commands |
-| T3 | Ingest one PDF | Status "Done", toast, file listed with N > 0 chunks; Inngest run `RAG: Ingest PDF` completed with steps `load-and-chunk`, `delete-old`, `embed-and-upsert-1…`; output has `doc_id`, `ingested: N`; Qdrant `docs` gains N points, each with `doc_id`; the file is in `uploads/<doc_id>/` |
+| T3 | Ingest one PDF | Status "Done", toast, file listed with N > 0 chunks; Inngest run `RAG: Ingest PDF` completed with steps `load-and-chunk`, `embed-and-upsert-1…` (in parallel), `activate`; output has `doc_id`, `ingested: N`; Qdrant `docs` gains N points, each with `doc_id`; the file is in `uploads/<doc_id>/` |
 | T4 | Ingest the same PDF again | Same N; output `deleted: N`; the Qdrant point count doesn't change |
 | T5 | Ingest two PDFs at once | Both listed; two completed runs |
 | T6 | Ask a question answered in the PDF | Answer plus "Sources · 1 file(s), 5 passages" with pages |
@@ -233,11 +234,13 @@ import datetime
 @inngest_client.create_function(
     fn_id="RAG: Ingest PDF",
     trigger=inngest.TriggerEvent(event="rag/ingest_pdf"),
-    throttle=inngest.Throttle(limit=2, period=datetime.timedelta(minutes=1)),
+    throttle=inngest.Throttle(limit=2, period=datetime.timedelta(minutes=1)),  # already set to 20/min
     rate_limit=inngest.RateLimit(limit=1, period=datetime.timedelta(hours=4), key="event.data.source_name"),
-    concurrency=[inngest.Concurrency(limit=1, key="event.data.source_name")],  # already set: keep it (ADR-0012)
+    concurrency=[inngest.Concurrency(limit=4)],  # already set: steps across all runs (ADR-0017)
 )
 ```
+
+Don't add a concurrency `key` to the ingest function: concurrency counts steps, so a key such as `event.data.source_name` with a low limit would also serialize the parallel batches of one run.
 
 The argument names match the installed SDK (`inngest` 0.5.20). `Throttle` takes `limit=` in this version; older examples use `count=`.
 
@@ -264,6 +267,7 @@ uv run python -m rag_application.backend.reindex            # copy docs -> docs_
 - The first time, `docs` is a plain collection: it's saved as a snapshot in `qdrant_backups/` (git-ignored; skip with `--no-backup`), deleted, and replaced by the alias `docs` → `docs_v2`.
 - Later runs create `docs_v3`, switch the alias in one atomic call and delete `docs_v2` (keep it with `--keep-old`).
 - If the point counts differ at the end (something wrote during the copy), the new collection is deleted and nothing is switched.
+- Quantization only ([ADR-0018](adr/0018-quantization-threshold-dedup.md)): `uv run python -m rag_application.backend.reindex --quantize` turns on int8 quantization of the existing collection in place, without copying and without stopping the app. A collection created or copied since 0.4.0 is quantized already.
 - To go back to the backup: `curl -X POST "http://localhost:6333/collections/docs_restored/snapshots/upload?priority=snapshot" -F "snapshot=@qdrant_backups/<file>.snapshot"`, then set `QDRANT_COLLECTION=docs_restored`. It's searched dense only, as before.
 
 ### 6.6 Change the search mode
@@ -358,6 +362,26 @@ The same applies to a change of the judge model or of its rubric (bump `JUDGE_RU
 ### 7.6 When a change is accepted
 
 A change to retrieval or answering is merged only if `check` reports no regression and the change improves at least one metric, or saves cost or latency with no regression. Put the `compare` table in the pull request. When the new numbers become the reference, replace `eval/baseline.json` in the same commit.
+
+Two runs of the same code don't give exactly the same ranking: ties in RRF fusion and small variations in the OpenAI embeddings move recall@1 by up to about 0.08 on the current golden set (§ 7.7). Treat smaller differences in recall@1 and MRR as noise, or compare several runs.
+
+### 7.7 Similarity threshold and quantization (0.4.0)
+
+`run --no-judge` after [ADR-0018](adr/0018-quantization-threshold-dedup.md) (int8 quantization with rescoring, threshold 0.20, deduplication), against the hybrid run of § 7.4, and a second run with `--score-threshold 0`:
+
+| Metric | Hybrid (§ 7.4) | Threshold 0.20 | Threshold 0 |
+|---|---|---|---|
+| recall@1 | 0.500 | 0.557 | 0.575 |
+| recall@5 | 1.000 | 1.000 | 1.000 |
+| MRR | 0.758 | 0.786 | 0.789 |
+| nDCG@5 | 0.820 | 0.841 | — |
+| correct / false refusals | 1.000 / 0.000 | 1.000 / 0.000 | — |
+| answer prompt tokens (mean) | 1518 | 1415 | — |
+
+- The gains in recall@1 and MRR are noise between runs. The run without the threshold moved them as much, and the threshold only removes passages: it doesn't reorder them.
+- What the threshold does: unrelated passages are no longer sent. In 19 of the 60 questions the model received 2–4 passages instead of 5, and every relevant passage was kept. The prompt is 7 % shorter.
+- Quantization can't be measured here: Qdrant searches a collection this small without the HNSW index. Offline, int8 without rescoring would change the top-5 order for 11 of the 60 questions, which is why rescoring is on.
+- Calibration of the threshold: [ADR-0018](adr/0018-quantization-threshold-dedup.md#calibration-and-measurement).
 
 ---
 

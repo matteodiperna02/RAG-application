@@ -55,8 +55,8 @@ class FakeStorage:
     def effective_mode(self, mode=None, query_text=None):
         return mode or "hybrid"
 
-    def search(self, vector, top_k, query_filter=None, query_text=None, mode=None):
-        self.last_search = {"query_text": query_text, "mode": mode}
+    def search(self, vector, top_k, query_filter=None, query_text=None, mode=None, score_threshold=None):
+        self.last_search = {"query_text": query_text, "mode": mode, "score_threshold": score_threshold}
         hits = self.passages[:top_k]
         return {
             "contexts": [t for _, _, t in hits],

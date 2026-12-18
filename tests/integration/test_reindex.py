@@ -106,11 +106,22 @@ def test_cli_dry_run_changes_nothing(client, name, qdrant_url, capsys):
     make_legacy(client, name)
     assert reindex.main(["--collection", name, "--url", qdrant_url, "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "dense only (created before hybrid search), 3 points" in out and f"{name}_v2" in out
+    assert "dense only (created before hybrid search), not quantized, 3 points" in out and f"{name}_v2" in out
     assert reindex.alias_target(client, name) is None
 
 
 def test_cli_reindex(client, name, qdrant_url, capsys):
     make_legacy(client, name)
     assert reindex.main(["--collection", name, "--url", qdrant_url, "--no-backup"]) == 0
-    assert f"alias of {name}_v2, hybrid (dense + BM25), 3 points" in capsys.readouterr().out
+    assert f"alias of {name}_v2, hybrid (dense + BM25), int8-quantized, 3 points" in capsys.readouterr().out
+
+
+def test_quantize_only_updates_a_legacy_collection_in_place(client, name, capsys):
+    make_legacy(client, name)
+    assert reindex.main(["--collection", name, "--quantize"]) == 0
+    assert client.get_collection(name).config.quantization_config.scalar.type == "int8"
+    assert reindex.alias_target(client, name) is None  # nothing copied or switched
+    assert client.count(name, exact=True).count == 3
+    assert "int8-quantized" in capsys.readouterr().out
+    assert reindex.main(["--collection", name, "--quantize"]) == 0
+    assert "Already quantized" in capsys.readouterr().out

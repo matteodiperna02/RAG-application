@@ -32,6 +32,9 @@ from rag_application.config import (
     LLM_MODEL,
     LLM_TEMPERATURE,
     QDRANT_URL,
+    DEDUP_JACCARD,
+    QUANTIZATION_OVERSAMPLING,
+    SCORE_THRESHOLD,
     SEARCH_MODE,
     SEARCH_MODES,
 )
@@ -45,6 +48,7 @@ def run_eval(
     top_k: int = EVAL_TOP_K,
     judge_model: str | None = EVAL_JUDGE_MODEL,
     search_mode: str = SEARCH_MODE,
+    score_threshold: float = SCORE_THRESHOLD,
     only: list[str] | None = None,
     collection: str = EVAL_COLLECTION,
     qdrant_url: str = QDRANT_URL,
@@ -70,7 +74,9 @@ def run_eval(
         with tempfile.TemporaryDirectory(prefix="rag-eval-") as tmp:
             pdfs = dataset.build_pdfs(corpus, Path(tmp))
             corpus_stats = runner.ingest_corpus(storage, pdfs)
-            results = runner.run(items, storage, pdfs, runner.RunOptions(top_k=top_k, judge_model=judge_model, search_mode=search_mode), progress)
+            results = runner.run(items, storage, pdfs, runner.RunOptions(
+                    top_k=top_k, judge_model=judge_model, search_mode=search_mode, score_threshold=score_threshold
+                ), progress)
     finally:
         if not keep_collection:
             storage.client.delete_collection(collection)
@@ -94,6 +100,9 @@ def run_eval(
             "chunk_size": CHUNK_SIZE,
             "chunk_overlap": CHUNK_OVERLAP,
             "search_mode": search_mode,
+            "score_threshold": score_threshold,
+            "dedup_jaccard": DEDUP_JACCARD,
+            "quantization": {"type": "int8", "rescore": True, "oversampling": QUANTIZATION_OVERSAMPLING},
             "hybrid_prefetch": HYBRID_PREFETCH,
             "bm25": {"encoder_version": ENCODER_VERSION, "k1": BM25_K1, "b": BM25_B, "avg_len": BM25_AVG_LEN, "language": BM25_LANGUAGE},
         },
@@ -116,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--top-k", type=int, default=EVAL_TOP_K)
     p_run.add_argument("--no-judge", action="store_true", help="skip the LLM-as-judge scores (cheaper)")
     p_run.add_argument("--search-mode", choices=SEARCH_MODES, default=SEARCH_MODE, help="default: %(default)s (RAG_SEARCH_MODE)")
+    p_run.add_argument(
+        "--score-threshold", type=float, default=SCORE_THRESHOLD, help="minimum cosine similarity; 0 = off (default: %(default)s)"
+    )
     p_run.add_argument("--judge-model", default=EVAL_JUDGE_MODEL)
     p_run.add_argument("--only", help="comma-separated item ids, e.g. msa-01,hx-02")
     p_run.add_argument("--collection", default=EVAL_COLLECTION)
@@ -165,6 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         top_k=args.top_k,
         judge_model=None if args.no_judge else args.judge_model,
         search_mode=args.search_mode,
+        score_threshold=args.score_threshold,
         only=only,
         collection=args.collection,
         keep_collection=args.keep_collection,
