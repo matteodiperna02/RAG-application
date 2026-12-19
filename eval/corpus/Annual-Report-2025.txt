@@ -1,0 +1,89 @@
+BRIGHTLINE ANALYTICS S.R.L.
+Annual Report 2025
+
+Letter from the Chief Executive Officer
+In 2025 Brightline Analytics completed its move to the cloud. Revenue grew by 22% to EUR 59.3 million, within the range we announced a year ago, and recurring subscriptions reached 63% of the total. We signed 44 new enterprise customers and opened our sales office in Madrid in October, two months later than planned.
+The year was not without setbacks. In May a configuration error in a network update made Fleetsight unavailable for 3 hours and 40 minutes for customers hosted in Frankfurt. We paid service credits to 23 customers and changed the way we release infrastructure changes, as described in the section on main risks.
+Gridpulse, launched only in 2024, now has 41 customers, and in November we agreed to acquire Voltaro GmbH, a small company in Stuttgart that measures energy use in factories. The acquisition closed on 15 January 2026 and is not included in the figures of this report.
+At the end of the year the last on-premises licence customers of Shelfwise were still being supported under their existing contracts. We expect the last of these contracts to end in 2027.
+I thank our 497 colleagues, and our customers and shareholders for their continued trust.
+Giulia Ferraris, Chief Executive Officer
+--- page break ---
+Financial highlights
+Revenue: EUR 59.3 million (2024: EUR 48.6 million), an increase of 22%.
+Recurring revenue (subscriptions and maintenance): EUR 37.4 million, 63% of total revenue (2024: 55%).
+Gross margin: 71% (2024: 68%).
+EBITDA: EUR 10.1 million, 17% of revenue (2024: EUR 7.3 million).
+Net profit: EUR 5.0 million (2024: EUR 3.2 million).
+Cash and cash equivalents at 31 December 2025: EUR 26.8 million, with no financial debt.
+Research and development expenses: EUR 11.6 million, 20% of revenue.
+Capital expenditure: EUR 2.2 million, mainly for the new Madrid office and for test hardware for Gridpulse.
+
+Dividend
+The Board proposes a dividend of EUR 0.12 per share, the first in the company's history, for a total of EUR 1.5 million. The remaining profit is retained to finance growth and the acquisition of Voltaro GmbH.
+
+Quarterly revenue, 2025 (EUR million)
+Q1: 13.1
+Q2: 14.2
+Q3: 14.6
+Q4: 17.4
+The fourth quarter includes EUR 1.9 million of one-off implementation fees from three large Fleetsight projects in the United Kingdom.
+--- page break ---
+Revenue by region
+Italy: EUR 30.8 million (52%).
+Rest of Europe: EUR 20.7 million (35%), of which the United Kingdom EUR 9.1 million, Germany EUR 6.4 million and Spain EUR 1.6 million.
+Rest of the world: EUR 7.8 million (13%).
+Spain is reported separately for the first time. Revenue from Spanish customers was EUR 0.7 million in 2024, when it was included in the rest of Europe.
+
+Revenue by type
+Subscriptions: EUR 33.9 million.
+Maintenance of on-premises licences: EUR 3.5 million.
+Implementation and training services: EUR 14.6 million.
+Licence sales to existing customers (additional modules and users): EUR 7.3 million.
+
+Customers
+At 31 December 2025 the company served 318 customers in 19 countries. The ten largest customers accounted for 26% of revenue, and no single customer for more than 5%. Net revenue retention for subscription customers, which measures how much existing customers spend compared with a year earlier, was 118%.
+--- page break ---
+Products
+Fleetsight, our route analytics platform for transport and logistics companies, grew to 84 customers, with revenue up 49% to EUR 19.4 million. Version 6 introduced the forecasting of delivery time windows and a public API used by 31 customers. The outage in May is described in the section on main risks.
+Shelfwise, our demand planning software for food and consumer goods manufacturers, generated EUR 22.8 million. During the year 17 licence customers moved to the cloud subscription, more than twice as many as in 2024, and 6 new customers chose the cloud version from the start.
+Gridpulse, our energy consumption analytics product, grew from 12 to 41 customers and generated EUR 3.1 million. Its customers are mainly food producers and paper mills in northern Italy.
+Other products and services, including custom analytics projects, generated EUR 14.0 million.
+
+Research and development
+The research and development team grew to 231 people. Its main projects in 2025 were the new forecasting engine shared by Fleetsight and Shelfwise, which cut the time to recompute a forecast by 60%, and the move of all products to a common data platform. The company filed two patent applications in 2025, both for methods of forecasting delivery times.
+--- page break ---
+People
+At 31 December 2025 the company had 497 employees (2024: 412), of whom 46% work in research and development. We hired 121 people and 36 left the company. Voluntary staff turnover fell to 7.8%. Women hold 43% of management positions and 31% of engineering roles.
+The employee share plan introduced in 2024 was extended to all employees with at least one year of service; 64% of eligible employees joined it.
+The average number of training hours per employee was 38. Every employee completed the annual information security training.
+
+Offices
+Milan (headquarters): 318 employees.
+Munich: 74 employees.
+Turin: 61 employees.
+Madrid: 19 employees, from October 2025.
+Remote employees in other countries: 25.
+
+Sustainability
+Total greenhouse gas emissions (scope 1 and 2, market-based) were 412 tonnes of CO2 equivalent, 9% less than in 2024, although the number of employees grew by 21%. All offices use electricity from certified renewable sources since July 2025. Business travel caused 1,180 tonnes of CO2 equivalent (scope 3), 14% more than in 2024, mainly because of flights to customers in the United Kingdom.
+--- page break ---
+Main risks
+Service availability: on 14 May 2025 a faulty network configuration made Fleetsight unavailable for 3 hours and 40 minutes in the Frankfurt data centre. Monthly uptime for the affected customers was 99.49% in May. Since June every infrastructure change is first applied to 5% of customers and released to the rest only after 24 hours without errors.
+Customer concentration: lower than in 2024; see the section on customers.
+Talent: competition for engineers remains strong in Milan and Munich. Voluntary turnover fell, which we attribute partly to the share plan.
+Information security: the ISO/IEC 27001 certification was confirmed by the surveillance audit in October 2025 with no major non-conformities. Two external penetration tests found no critical vulnerabilities. The company obtained a SOC 2 Type II report for Fleetsight in December 2025.
+Currency: 15% of revenue is in British pounds and US dollars. From 2025 the company hedges half of its expected British pound revenue for the following twelve months with forward contracts.
+Acquisition: the integration of Voltaro GmbH, with 22 employees, could take management time away from the core business.
+--- page break ---
+Corporate governance
+The Board of Directors has seven members, three of whom are independent. In 2025 it met eleven times. Elena Cattaneo, an independent director, chairs the Board. The Audit and Risk Committee, chaired by Paolo Rinaldi, met six times and reviewed in particular the May outage and the acquisition of Voltaro GmbH.
+The Chief Financial Officer, Andrea Valli, joined the company in March 2025 from a listed software company. The external auditor is Mazzini & Partners, appointed for the years 2024 to 2026.
+
+Shareholders
+At 31 December 2025 the founders held 44% of the shares, the investment fund Aster Growth Partners 31%, employees 6% and other investors 19%. There are 12.5 million shares in issue.
+--- page break ---
+Outlook for 2026
+For 2026 the company expects revenue between EUR 70 and 74 million, including about EUR 3 million from Voltaro GmbH, and recurring revenue of about two thirds of the total. EBITDA is expected to stay between 17% and 19% of revenue.
+We plan to hire around 80 people, fewer than in 2025, mainly in customer success and in the Gridpulse team, and to integrate Voltaro's products into Gridpulse by the end of the year.
+The company does not plan to open new offices in 2026. It will evaluate a listing of its shares on the Euronext Growth Milan market in 2027, depending on market conditions.

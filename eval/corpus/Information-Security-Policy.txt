@@ -1,0 +1,109 @@
+INFORMATION SECURITY POLICY
+Brightline Analytics S.r.l. - Policy IT-02, version 6, effective 1 February 2025
+Owner: Chief Information Security Officer (CISO), Marco Bellandi. Approved by the Board of Directors on 21 January 2025.
+
+1. Purpose and scope
+This policy sets the rules that protect the information handled by Brightline Analytics: our own data, the data of our customers and the personal data of employees. It applies to all employees, contractors and interns, to every device used for company work, including personal devices, and to every system that stores or processes company or customer information, wherever it is hosted.
+This policy is part of the information security management system certified under ISO/IEC 27001. Detailed procedures, such as the incident response procedure and the backup procedure, implement it and must not contradict it.
+
+2. Roles and responsibilities
+The CISO maintains this policy, reviews it at least once a year and reports on information security to the Board twice a year.
+The Security Operations team monitors systems around the clock, handles incidents and runs vulnerability scans.
+Line managers make sure that their team members complete the security training and that their access rights match their role.
+System owners, named for every production system in the asset register, approve access to their system and take part in the access reviews.
+Every employee is responsible for protecting the information and the devices entrusted to them, and for reporting any suspected incident immediately.
+
+3. Security training
+New employees complete the security awareness course within their first 10 working days, before they receive access to customer data. All employees repeat the course every year. Engineers with access to production systems also complete a secure development course every year. The company runs at least four phishing simulations a year; employees who fail two simulations in a row take a short additional course.
+--- page break ---
+4. Information classification
+All information is classified by its owner into one of four levels. When information of different levels is combined, the highest level applies.
+
+Level | Examples | Storage and sharing
+Public | Website content, published reports, marketing material | No restrictions.
+Internal | Internal procedures, organisation charts, project plans | Company systems only; may be shared with contractors under a confidentiality agreement.
+Confidential | Contracts, financial results before publication, source code | Company systems only, on a need-to-know basis; sharing outside the company needs the approval of the information owner.
+Restricted | Customer data, personal data of employees, credentials, encryption keys | Encrypted at rest and in transit; access logged; never stored on removable media; sharing outside the company needs the approval of the CISO.
+
+Information that has not been classified is treated as Confidential.
+Printed Confidential and Restricted documents must be kept in locked cabinets and destroyed in the shredding bins, never in ordinary waste.
+
+5. Acceptable use
+Company devices and accounts are provided for work. Limited personal use is allowed if it does not interfere with work and does not break the law or this policy.
+Customer data must never be copied to personal devices, personal e-mail accounts or file-sharing services not approved by the IT department. Generative AI tools may be used only if they are on the list of approved tools published on the intranet, and Restricted information must never be entered into them.
+--- page break ---
+6. Access control
+Access is granted on the principle of least privilege: each person receives only the access needed for their role. Access to production systems is requested in the access management tool and approved by the system owner and by the line manager.
+Multi-factor authentication is mandatory for all company accounts, for remote access and for every administrative access to production systems. Administrative access to production is granted for a maximum of 8 hours at a time and is recorded.
+Shared accounts are not allowed, except for emergency accounts whose passwords are kept in the company password vault and whose use is reviewed by the CISO within 2 working days.
+System owners review the access rights to their systems every quarter. Access to systems holding Restricted information is also reviewed when a person changes role.
+When an employee or contractor leaves the company, all their access is revoked by the end of their last working day. When someone leaves because of dismissal, access is revoked immediately, before they are informed.
+
+7. Passwords
+Passwords must have at least 14 characters. Passphrases made of several words are recommended. Passwords are not changed periodically, but must be changed immediately if there is any suspicion that they are known to someone else.
+The same password must never be used for a company account and for any other account. Employees must store passwords only in the company password vault.
+After 10 consecutive failed login attempts an account is locked for 15 minutes.
+--- page break ---
+8. Devices
+Company laptops are configured by the IT department, with full-disk encryption, automatic updates and endpoint protection software, which employees must not disable. The screen must lock automatically after 5 minutes of inactivity.
+Personal smartphones may be used to read company e-mail and chat only if they are enrolled in the mobile device management system, which can erase company data remotely. Personal computers must not be used for company work.
+A lost or stolen device must be reported to the IT service desk within 1 hour of discovering the loss, also outside office hours, so that it can be locked and erased.
+
+9. Working while travelling
+When travelling, employees must keep their laptop with them or in a locked hotel safe, never in a parked car. On public or hotel Wi-Fi networks the company VPN must be switched on before any other connection. Screens must not be visible to other passengers when working on Confidential or Restricted information; privacy filters are available from the IT service desk.
+Travel to countries on the list of high-risk destinations published by the CISO requires a loan laptop, which contains no customer data and is reset after the trip. Employees must request it at least 10 working days before departure.
+--- page break ---
+10. Security incidents
+A security incident is any event that threatens the confidentiality, integrity or availability of information, such as a phishing e-mail that was answered, malware, a lost device or unauthorised access. Every employee must report a suspected incident to the Security Operations team within 1 hour, through the incident form on the intranet or by calling the security hotline at extension 4444.
+Incidents are classified by Security Operations into four severity levels:
+
+Severity | Description | First response | Escalation
+SEV-1 | Confirmed breach of Restricted information, or a production system unavailable for all customers | 15 minutes | CISO and CEO immediately
+SEV-2 | Suspected breach of Restricted information, or a production system degraded for several customers | 1 hour | CISO within 2 hours
+SEV-3 | Incident limited to one user or one device, without evidence of data loss | 4 hours | Security Operations lead
+SEV-4 | Attempted attack that was blocked, or a policy breach without security impact | 2 working days | None
+
+When an incident involves customer personal data, the customer is notified without undue delay and in any case within 24 hours, as required by our contracts. The Data Protection Officer decides whether the supervisory authority must be notified, which must happen within 72 hours.
+After every SEV-1 and SEV-2 incident, the team writes a post-incident review within 10 working days, with its causes and the actions to prevent it from happening again.
+--- page break ---
+11. Backups and recovery
+Production databases are backed up every day, with continuous transaction logs between daily backups, so that data can be restored to any point in time within the retention period. Backups are encrypted and stored in a second data centre, in a different country from the primary one.
+Daily backups are kept for 35 days, and the backup of the last day of each month is kept for 12 months.
+The recovery point objective (the maximum data loss accepted) is 15 minutes, and the recovery time objective (the maximum time to restore a service) is 4 hours for Fleetsight and Shelfwise, and 8 hours for Gridpulse and the internal systems.
+A restore test of every production database is carried out every quarter. A full disaster recovery exercise, in which a whole product is restored in the second data centre, is carried out once a year.
+
+12. Logging and monitoring
+Security events from production systems, company accounts and laptops are collected in a central logging system, which only the Security Operations team can modify. Security logs are kept for 13 months. Alerts that indicate a possible SEV-1 or SEV-2 incident wake the on-call engineer at any hour.
+--- page break ---
+13. Data retention and deletion
+
+Data | Retention period
+Customer data in production systems | For the duration of the contract, then deleted 60 days after it ends, after the export period
+Customer data in backups | Until the backup expires (at most 12 months)
+Security logs | 13 months
+Application logs without personal data | 90 days
+Recordings of support calls | 30 days
+Personal files of former employees | 10 years after the end of employment
+
+Deletion must be irreversible. Disks and devices that held Confidential or Restricted information are wiped with an approved tool, or physically destroyed by a certified supplier, which issues a certificate of destruction.
+
+14. Encryption
+Restricted information is encrypted at rest with AES-256 and in transit with TLS 1.2 or higher. Encryption keys are managed in the cloud provider's key management service and rotated every year. Engineers never have direct access to production encryption keys.
+
+15. Secure development
+All code changes are reviewed by at least one other engineer before they are merged. Automated scans for vulnerable dependencies and for secrets in the code run on every change. Vulnerabilities rated critical must be fixed within 7 days, high within 30 days and medium within 90 days.
+--- page break ---
+16. Suppliers
+Suppliers that will process Restricted information are assessed by the security team before a contract is signed, and every two years afterwards. They must hold an ISO/IEC 27001 certification or a SOC 2 Type II report, or pass the company's security questionnaire. Contracts with suppliers that process personal data on our behalf include a data processing agreement.
+
+17. Testing
+An external company carries out a penetration test of every product twice a year, and after every major change to the architecture. Vulnerability scans of all systems exposed to the internet run every week.
+
+18. Exceptions
+An exception to this policy may be granted only in writing by the CISO, for a maximum of 6 months, and must state the risk accepted and the measures that reduce it. Exceptions are recorded in the risk register and reviewed when they expire.
+
+19. Breaches of this policy
+Breaches of this policy may lead to disciplinary action, up to dismissal, and, for contractors, to the termination of their contract. Employees who report a breach or an incident in good faith, including their own mistakes, will not be penalised for reporting it.
+
+20. Questions
+Questions about this policy can be sent to the security team at security@brightline.example or asked in the security channel on the company chat.

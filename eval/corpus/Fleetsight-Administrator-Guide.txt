@@ -1,0 +1,98 @@
+FLEETSIGHT ADMINISTRATOR GUIDE
+Version 6.2 - Brightline Analytics S.r.l. - Document FS-ADM-062, November 2025
+
+About this guide
+This guide is for the administrators who set up and run Fleetsight for their organisation: user management, single sign-on, data connections, depots, alerts, the forecasting module and the API. End users find the use of dashboards and reports in the separate Fleetsight User Guide.
+Fleetsight is a cloud service. Brightline Analytics operates and updates it; your administrators configure it for your organisation through the Administration area, which is available to users with the Owner or Administrator role.
+
+1. Organisation and workspaces
+Each customer has one organisation. An organisation can contain several workspaces, for example one per country or per business unit. Data is never shared between workspaces, but users can belong to several of them, with a different role in each.
+The number of workspaces included depends on the subscription: up to 3 in the Standard plan and up to 20 in the Enterprise plan. Additional workspaces can be ordered from your account manager.
+To create a workspace, open Administration > Workspaces > New workspace, enter its name, time zone and default unit of distance (kilometres or miles), and choose the data region. The data region cannot be changed after the workspace has been created.
+--- page break ---
+2. Users and roles
+Users are invited by e-mail from Administration > Users > Invite. An invitation is valid for 7 days. Users who have not signed in for 90 days are deactivated automatically, but keep their settings and can be reactivated by an administrator.
+
+Role | Can do | Cannot do
+Owner | Everything, including billing, deleting the organisation and transferring ownership | -
+Administrator | Manage users, workspaces, connectors, depots, alerts and API keys | Change billing or delete the organisation
+Planner | Create and edit routes, plans, forecasts and reports | Change any setting in the Administration area
+Viewer | View dashboards and reports, export them as PDF | Edit routes or plans, export raw data
+
+Each organisation must have at least one Owner and no more than three. The Owner role can be transferred only by an existing Owner, and the transfer must be confirmed by the new Owner within 48 hours.
+The number of named users is set by the subscription. Viewer accounts are free and are not counted against the limit.
+--- page break ---
+3. Single sign-on
+Fleetsight supports single sign-on with SAML 2.0 and OpenID Connect. Single sign-on is included in the Enterprise plan; in the Standard plan it is available as an add-on.
+To configure SAML, open Administration > Security > Single sign-on, download the Fleetsight service provider metadata and upload it to your identity provider. Then upload your identity provider's metadata to Fleetsight. The e-mail address must be sent in the NameID attribute.
+Before enforcing single sign-on, test it with a second administrator account. When single sign-on is enforced, users can no longer sign in with a password, except the break-glass account, an Owner account that keeps password and multi-factor sign-in for emergencies.
+User provisioning with SCIM 2.0 creates, updates and deactivates users automatically from your identity provider. When SCIM is on, users cannot be invited manually.
+
+Session settings
+Sessions expire after 12 hours by default. Administrators can set the session length between 1 and 24 hours, and can require multi-factor authentication for all users who sign in with a password.
+--- page break ---
+4. Data connectors
+Fleetsight receives vehicle positions and events from telematics systems through connectors. Built-in connectors exist for the most common telematics providers; others can send data through the API.
+Positions are received at least every 60 seconds while a vehicle is moving. Data that arrives more than 72 hours late is stored, but is not used to recompute past reports.
+Orders and delivery addresses can be imported from your transport management system through the API, or uploaded as CSV files from Administration > Data > Import. A CSV file can be at most 50 MB and 200,000 rows; larger imports must use the API.
+
+Connector status
+Status | Meaning
+Active | Data received in the last 15 minutes
+Delayed | No data for between 15 minutes and 2 hours
+Interrupted | No data for more than 2 hours; administrators are notified by e-mail
+Disabled | Switched off by an administrator
+
+Raw position data is kept for 25 months and then deleted; aggregated trip data and reports are kept for the duration of the subscription.
+--- page break ---
+5. Depots and geofences
+A depot is a place where vehicles start and end their routes. For each depot, enter its address, opening hours, loading time per stop and the vehicles assigned to it. A vehicle can be assigned to only one depot at a time.
+Geofences are areas drawn on the map, such as customer sites, restricted zones or parking areas. A geofence can be a circle with a radius between 50 m and 5 km, or a polygon with up to 500 points. Each workspace can have up to 10,000 geofences.
+When a vehicle enters or leaves a geofence, Fleetsight records an event, which can trigger an alert. To avoid false events caused by GPS errors, a vehicle is considered inside a geofence only after two consecutive positions inside it.
+Depots and geofences can be imported in bulk from a GeoJSON file of at most 20 MB.
+
+6. Alerts
+Administrators create alerts in Administration > Alerts. An alert has a condition, such as a vehicle entering a restricted zone, a stop longer than a set time, or a delivery that is expected to miss its time window, and one or more recipients.
+Alerts are sent by e-mail, by text message or to a webhook. Text messages are limited to 500 per workspace per month in the Standard plan. The same alert is not repeated for the same vehicle within 30 minutes.
+--- page break ---
+7. Forecasting module
+The forecasting module predicts the arrival time of every delivery and the probability that it will miss its time window. It also forecasts the number of orders per depot for the next 14 days, to help planners size the fleet.
+Forecasts of arrival times are updated every 5 minutes for vehicles on the road. The demand forecast is recomputed every night at 01:30 in the workspace's time zone.
+The forecasting models are retrained every week, on Sunday at 02:00 UTC, with the data of the last 18 months. A workspace needs at least 8 weeks of delivery history before forecasts are shown; until then the module displays the message "Not enough history".
+Planners can see, for each forecast, the factors that influenced it most, such as traffic, weather, the driver's history at that customer and the day of the week.
+The accuracy of past forecasts is shown in Reports > Forecast accuracy. For delivery time windows, Fleetsight reports the share of deliveries whose actual arrival was within 15 minutes of the forecast made one hour earlier.
+--- page break ---
+8. API
+The Fleetsight API is a REST API that uses JSON. Its reference documentation is available at api.fleetsight.example/docs. The current version is v3; version v2 will be switched off on 30 June 2026.
+API keys are created in Administration > API keys by an Owner or Administrator. Each key belongs to one workspace and has one of two scopes: read-only, or read and write. A key expires 365 days after its creation; administrators receive a reminder by e-mail 30 days before. A key that has not been used for 90 days is suspended.
+Requests are limited to 600 per minute per organisation, with bursts of up to 100 requests per second. Requests over the limit receive the HTTP status 429 and a Retry-After header. Bulk endpoints accept up to 1,000 records per request.
+Webhooks send events, such as geofence entries and alerts, to an HTTPS address of your choice. Each webhook request is signed with a secret, so that you can check that it comes from Fleetsight. If your server does not answer with a status 2xx, the event is sent again up to 8 times over 24 hours.
+--- page break ---
+9. Error codes
+Error codes are shown in the Administration area and returned by the API in the field "code".
+
+Code | Meaning | What to do
+FS-101 | The connector's credentials were rejected by the telematics provider | Enter the credentials again in the connector settings
+FS-104 | The telematics provider is not answering | No action needed; Fleetsight retries every 5 minutes and marks the connector Interrupted after 2 hours
+FS-117 | A CSV import contains rows with missing mandatory fields | Download the error report, correct the rows and import the file again
+FS-120 | A CSV import is larger than 50 MB or 200,000 rows | Split the file or use the API
+FS-203 | An address could not be found on the map | Correct the address, or place the delivery point on the map by hand
+FS-212 | A vehicle is assigned to a depot that is closed at the planned start time | Change the depot's opening hours or the route's start time
+FS-305 | The API key has expired or has been suspended | Create a new key, or reactivate the suspended key
+FS-310 | Too many API requests | Wait for the time in the Retry-After header and reduce the request rate
+FS-402 | The forecasting module has less than 8 weeks of history | Wait until enough history is available
+
+If an error persists, contact support with the error code and the time at which it appeared.
+--- page break ---
+10. Support and service status
+Support is available through the help centre at help.fleetsight.example, by e-mail at support@fleetsight.example and, for Priority 1 incidents only, by telephone. The current service status and past incidents are published at status.fleetsight.example, where administrators can subscribe to notifications.
+
+Priority | Definition | First response
+Priority 1 | Fleetsight unavailable for all users of the organisation | 30 minutes, 24 hours a day, 7 days a week
+Priority 2 | A main function, such as forecasting or a connector, unavailable or seriously degraded | 4 business hours
+Priority 3 | A minor function not working, or a question about configuration | 1 business day
+
+Business hours are 8:00 to 18:00 Central European Time, Monday to Friday, excluding Italian public holidays. Planned maintenance is announced at least five business days in advance and takes place on Sundays between 00:00 and 04:00 UTC.
+
+11. What's new in version 6.2
+Forecasts of delivery time windows now take road works into account. Planners can compare two plans side by side. The Viewer role can export dashboards as PDF. The limit on geofences per workspace was raised from 5,000 to 10,000. Support for API version v1 has ended.

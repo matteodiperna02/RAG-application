@@ -22,7 +22,7 @@ RESULTS_DIR = EVAL_DIR / "results"
 BASELINE_PATH = EVAL_DIR / "baseline.json"
 
 PAGE_BREAK = "--- page break ---"
-ITEM_TYPES = ("fact", "keyword", "multi_page", "multi_doc", "unanswerable")
+ITEM_TYPES = ("fact", "keyword", "paraphrase", "table", "multi_page", "multi_doc", "unanswerable")
 TEXT_RECT = pymupdf.Rect(50, 50, 545, 800)  # A4 page minus margins
 FONT_SIZE = 10
 

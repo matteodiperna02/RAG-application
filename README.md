@@ -43,7 +43,7 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 | **Document identity** | A document is identified by the hash of its bytes, not its name. Re-uploading the same file never duplicates it, and a new version leaves no stale chunks behind. With **Replace documents with the same name** on, a new file replaces the stored one with that name; off, both are kept and listed apart. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
 | **Automated tests** | `uv run pytest` runs about 360 tests in about half a minute: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
-| **Quality evaluation** | `uv run python -m rag_application.evaluation run` measures retrieval (recall, MRR, nDCG), answers (faithfulness, relevance, correctness, judged by an LLM), evidence and refusals on a 60-question golden set, and compares them with a committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation)). |
+| **Quality evaluation** | `uv run python -m rag_application.evaluation run` measures retrieval (recall, MRR, nDCG), answers (faithfulness, relevance, correctness, judged by an LLM), evidence and refusals on a 128-question golden set over eight fictitious documents, and compares them with a committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation)). |
 
 ---
 
@@ -391,6 +391,7 @@ The next items of the [optimization analysis](docs/optimization-analysis.md): a 
 
 | Feature | What it does |
 |---|---|
+| **Harder golden set** | The evaluation's golden set grows from 60 to 128 questions and from 5 to 8 documents, with questions worded differently from the text, values read from tables, two annual reports to tell apart and questions that look answerable but aren't. The old set scored 1.000 on recall@5 and on answer quality, so no improvement could show there; the new baseline is recall@5 0.978, correctness 0.965, correct refusals 0.923 ([docs/development.md § 7.8](docs/development.md#78-golden-set-v2-and-its-baseline-050)). |
 | **Open-source license** | The project is licensed under the AGPL-3.0 ([LICENSE](LICENSE), [ADR-0019](docs/adr/0019-agpl-license.md)), so it can be offered as a hosted service with PyMuPDF and without a commercial license. The sidebar links to the source code (`RAG_SOURCE_URL`), and a test fails if a dependency with an incompatible license is added. |
 
 ### 12.2 Version `0.4.0` (2026-12-19): measurable retrieval quality
