@@ -283,7 +283,7 @@ The test suite checks that the code does what it should; the evaluation measures
 
 ### 7.1 What it measures
 
-The golden set ([eval/golden_set.json](../eval/golden_set.json)) has 60 questions about five fictitious business documents in [eval/corpus/](../eval/corpus/) (two contracts with the same structure and different numbers, a product manual, an annual report, a travel policy). Each question lists the pages that answer it, with snippets copied from them, and a reference answer. Types: `fact`, `keyword` (contract numbers, error codes, part numbers), `multi_page`, `multi_doc` and `unanswerable`.
+The golden set ([eval/golden_set.json](../eval/golden_set.json), version 2) has 128 questions about eight fictitious business documents in [eval/corpus/](../eval/corpus/), 43 pages in all: two contracts with the same structure and different numbers, two annual reports (2024 and 2025) with the same structure and different numbers, a product manual, a product administrator guide with error codes and tables, a travel policy and an information security policy with many similar deadlines. Each question lists the pages that answer it, with snippets copied from them, and a reference answer. Types: `fact`, `keyword` (contract numbers, error codes, part numbers), `paraphrase` (worded without the words of the page that answers it), `table` (a value read from a table row), `multi_page`, `multi_doc` and `unanswerable` (including near misses: the documents discuss the subject but don't give the answer). A question about a yearly figure names the year, because the two annual reports would otherwise both answer it.
 
 A run indexes the corpus in its own collection (`eval_corpus`, recreated each time) with the product's chunking and embeddings, then asks every question through the same search, prompt and answer parsing as `RAG: Query PDF`, without Inngest.
 
@@ -297,7 +297,7 @@ A run indexes the corpus in its own collection (`eval_corpus`, recreated each ti
 
 ### 7.2 Commands
 
-Qdrant must be running and `.env` must hold a real `OPENAI_API_KEY`. A full run takes about 3 minutes and costs well under one US dollar, mostly for the judge; `--no-judge` makes it a few cents.
+Qdrant must be running and `.env` must hold a real `OPENAI_API_KEY`. A full run of the 128 questions takes a few minutes and costs about 0.60–0.70 US dollars, almost all for the judge (about 210,000 judge tokens); `--no-judge` costs a few cents.
 
 | Command | What it does |
 |---|---|
@@ -314,6 +314,8 @@ Qdrant must be running and `.env` must hold a real `OPENAI_API_KEY`. A full run 
 Reports in `eval/results/` are git-ignored. Only the reviewed baseline is committed.
 
 ### 7.3 Baseline (version 0.3.0)
+
+*Historical: measured on the first golden set (60 questions, 5 documents). The current baseline is in [§ 7.8](#78-golden-set-v2-and-its-baseline-050).*
 
 Recorded on 2026-12-17 with `text-embedding-3-large`, `gpt-4o-mini`, chunks of 1000 tokens, top-k 5, judge `gpt-4o`. Two identical runs gave identical quality metrics.
 
@@ -383,6 +385,23 @@ Two runs of the same code don't give exactly the same ranking: ties in RRF fusio
 - What the threshold does: unrelated passages are no longer sent. In 19 of the 60 questions the model received 2–4 passages instead of 5, and every relevant passage was kept. The prompt is 7 % shorter.
 - Quantization can't be measured here: Qdrant searches a collection this small without the HNSW index. Offline, int8 without rescoring would change the top-5 order for 11 of the 60 questions, which is why rescoring is on.
 - Calibration of the threshold: [ADR-0018](adr/0018-quantization-threshold-dedup.md#calibration-and-measurement).
+
+### 7.8 Golden set v2 and its baseline (0.5.0)
+
+The first golden set was saturated: `recall_at_k` and the three answer scores were 1.000, so no change could show an improvement in them (§ 7.3). Version 2 adds three longer documents (`Annual-Report-2025`, `Information-Security-Policy`, `Fleetsight-Administrator-Guide`: 25 pages) and 68 questions, mostly of the kinds the first set lacked: 16 `paraphrase`, 9 `table`, 7 `multi_doc` and 6 near-miss `unanswerable`. Three 2024 questions now name the year (`ar-07`, `ar-08`, `ar-10`), because the 2025 report answers them differently.
+
+Baseline recorded on 2026-12-19 with the 0.4.0 retrieval (hybrid search, threshold 0.20, deduplication, int8 quantization), `gpt-4o-mini`, top-k 5, judge `gpt-4o`. A second run without the judge agreed (recall@1 0.578, MRR 0.770, identical recall@5 and refusals).
+
+| Metric | Value | Reading |
+|---|---|---|
+| `retrieval.recall_at_1` / `mrr` / `ndcg_at_k` | 0.570 / 0.767 / 0.814 | Ranking is still the weak point. |
+| `retrieval.recall_at_k` | 0.978 | No longer saturated: `par-03` (a paraphrase) finds no relevant page, and `md-04`, `md-07` and `md-08` find only one of their two documents. |
+| `answer.faithfulness` / `relevance` / `correctness` | 0.983 / 0.983 / 0.965 | No longer saturated. |
+| `refusal.correct_refusal_rate` / `false_refusal_rate` | 0.923 / 0.009 | `un-08` (Gridpulse revenue in 2024) is answered with the 2025 figure; `par-03` is refused because retrieval missed its page. |
+| `evidence.located_rate` | 1.000 | |
+| By type: recall@5 / correctness | `paraphrase` 0.938 / 0.875, `multi_doc` 0.850 / 0.800, the others 1.000 / 1.000 | The two kinds of question that reranking should help. |
+
+Items with low scores, as reviewed: `par-03` (retrieval misses the page), `un-08` (2025 figure taken for 2024), `md-02` and `fs-16` (the model reasons wrongly from the right passage), `md-07` and `md-08` (one of the two documents missing). `md-04` scores 3 for correctness because its reference answer also gives the percentage (about 60 %), which the question doesn't explicitly ask for: a known strictness of that item, kept so that this baseline stays comparable.
 
 ---
 

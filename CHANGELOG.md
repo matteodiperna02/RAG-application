@@ -8,6 +8,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **License: AGPL-3.0-or-later** ([ADR-0019](docs/adr/0019-agpl-license.md)): `LICENSE` with the full text, `license` and `license-files` in `pyproject.toml`. This covers the use of PyMuPDF (AGPL) in a hosted service. Solves KI-15 and closes plan item 0.6.
 - The sidebar footer links to the source code (*Source code · AGPL-3.0*); new setting `RAG_SOURCE_URL`.
 - `tests/unit/test_dependency_licenses.py`: fails if an installed package has a license incompatible with the AGPL, or declares none and hasn't been reviewed.
+- **Golden set version 2** (plan item 1.1b, [docs/development.md § 7.8](docs/development.md#78-golden-set-v2-and-its-baseline-050)): three new corpus documents (`Annual-Report-2025`, `Information-Security-Policy`, `Fleetsight-Administrator-Guide`) and 68 new questions, 128 in all; new item types `paraphrase` and `table`.
+
+### Changed
+- `eval/baseline.json` replaced by a baseline on golden set version 2 with the 0.4.0 retrieval: recall@1 0.570, MRR 0.767, recall@5 0.978, correctness 0.965, correct refusals 0.923. Reports made on the first golden set are no longer comparable with it (different `dataset_fingerprint`).
+- Golden set: questions `ar-07`, `ar-08` and `ar-10` name the year 2024, which the 2025 report made necessary.
 
 ## [0.4.0] - 2026-12-19
 

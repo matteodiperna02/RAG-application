@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "description": "Golden set for the offline evaluation (docs/development.md § 7). Every snippet is copied verbatim from the page it names; tests/unit/test_eval_dataset.py checks it. A reference answer holds only what the question asks for: the judge treats anything else in it as required. Answers are about the fictitious documents in eval/corpus/.",
+  "version": 2,
+  "description": "Golden set for the offline evaluation (docs/development.md § 7). Every snippet is copied verbatim from the page it names; tests/unit/test_eval_dataset.py checks it. A reference answer holds only what the question asks for: the judge treats anything else in it as required. Answers are about the fictitious documents in eval/corpus/. Two annual reports (2024 and 2025) share their structure: a question about a yearly figure must name the year.",
   "items": [
     {
       "id": "msa-01",
@@ -595,7 +595,7 @@
     {
       "id": "ar-07",
       "type": "keyword",
-      "question": "When was Brightline's ISO/IEC 27001 certification renewed?",
+      "question": "In which month of 2024 was Brightline's ISO/IEC 27001 certification renewed?",
       "expected": [
         {
           "source": "Annual-Report-2024.pdf",
@@ -610,7 +610,7 @@
     {
       "id": "ar-08",
       "type": "fact",
-      "question": "Does Brightline hedge its currency exposure?",
+      "question": "Did Brightline hedge its currency exposure in 2024?",
       "expected": [
         {
           "source": "Annual-Report-2024.pdf",
@@ -620,7 +620,7 @@
           ]
         }
       ],
-      "reference_answer": "No, it does not currently hedge its currency exposure."
+      "reference_answer": "No, in 2024 it did not hedge its currency exposure."
     },
     {
       "id": "ar-09",
@@ -640,7 +640,7 @@
     {
       "id": "ar-10",
       "type": "fact",
-      "question": "What share of Brightline's revenue comes from its ten largest customers?",
+      "question": "In 2024, what share of Brightline's revenue came from its ten largest customers?",
       "expected": [
         {
           "source": "Annual-Report-2024.pdf",
@@ -895,6 +895,1049 @@
       "question": "Which cloud provider hosts the Shelfwise cloud subscription?",
       "expected": [],
       "reference_answer": "The documents don't say."
+    },
+    {
+      "id": "ar25-01",
+      "type": "fact",
+      "question": "What was Brightline's revenue in 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 2,
+          "snippets": [
+            "Revenue: EUR 59.3 million (2024: EUR 48.6 million), an increase of 22%."
+          ]
+        }
+      ],
+      "reference_answer": "EUR 59.3 million."
+    },
+    {
+      "id": "ar25-02",
+      "type": "table",
+      "question": "What was Brightline's revenue in the third quarter of 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 2,
+          "snippets": [
+            "Q3: 14.6"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 14.6 million."
+    },
+    {
+      "id": "ar25-03",
+      "type": "fact",
+      "question": "What dividend does the Board of Brightline propose for 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 2,
+          "snippets": [
+            "The Board proposes a dividend of EUR 0.12 per share"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 0.12 per share."
+    },
+    {
+      "id": "ar25-04",
+      "type": "fact",
+      "question": "How much revenue did Brightline make in Spain in 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 3,
+          "snippets": [
+            "Spain EUR 1.6 million"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 1.6 million."
+    },
+    {
+      "id": "ar25-05",
+      "type": "paraphrase",
+      "question": "By what percentage did returning subscription clients increase their spending year on year?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 3,
+          "snippets": [
+            "Net revenue retention for subscription customers, which measures how much existing customers spend compared with a year earlier, was 118%."
+          ]
+        }
+      ],
+      "reference_answer": "Net revenue retention was 118%: existing subscription customers spent 18% more than a year earlier."
+    },
+    {
+      "id": "ar25-06",
+      "type": "fact",
+      "question": "How many customers did Fleetsight have at the end of 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 4,
+          "snippets": [
+            "grew to 84 customers"
+          ]
+        }
+      ],
+      "reference_answer": "84."
+    },
+    {
+      "id": "ar25-07",
+      "type": "paraphrase",
+      "question": "How many people work in Brightline's Spanish office?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 5,
+          "snippets": [
+            "Madrid: 19 employees, from October 2025."
+          ]
+        }
+      ],
+      "reference_answer": "19 employees."
+    },
+    {
+      "id": "ar25-08",
+      "type": "fact",
+      "question": "What did Brightline change in how it releases infrastructure changes after the May 2025 outage?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 6,
+          "snippets": [
+            "Since June every infrastructure change is first applied to 5% of customers and released to the rest only after 24 hours without errors."
+          ]
+        }
+      ],
+      "reference_answer": "Every infrastructure change is first applied to 5% of customers and released to the rest only after 24 hours without errors."
+    },
+    {
+      "id": "ar25-09",
+      "type": "fact",
+      "question": "Who chairs Brightline's Board of Directors?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 7,
+          "snippets": [
+            "Elena Cattaneo, an independent director, chairs the Board."
+          ]
+        }
+      ],
+      "reference_answer": "Elena Cattaneo."
+    },
+    {
+      "id": "ar25-10",
+      "type": "table",
+      "question": "What share of Brightline's shares did Aster Growth Partners hold at the end of 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 7,
+          "snippets": [
+            "the investment fund Aster Growth Partners 31%"
+          ]
+        }
+      ],
+      "reference_answer": "31%."
+    },
+    {
+      "id": "ar25-11",
+      "type": "fact",
+      "question": "What revenue does Brightline expect for 2026?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 8,
+          "snippets": [
+            "For 2026 the company expects revenue between EUR 70 and 74 million"
+          ]
+        }
+      ],
+      "reference_answer": "Between EUR 70 and 74 million."
+    },
+    {
+      "id": "ar25-12",
+      "type": "paraphrase",
+      "question": "Is Brightline planning to go public on the stock exchange?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 8,
+          "snippets": [
+            "It will evaluate a listing of its shares on the Euronext Growth Milan market in 2027, depending on market conditions."
+          ]
+        }
+      ],
+      "reference_answer": "It will evaluate a listing of its shares on Euronext Growth Milan in 2027, depending on market conditions."
+    },
+    {
+      "id": "ar25-13",
+      "type": "multi_page",
+      "question": "When did the acquisition of Voltaro close, and how many employees does Voltaro have?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 1,
+          "snippets": [
+            "The acquisition closed on 15 January 2026"
+          ]
+        },
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 6,
+          "snippets": [
+            "the integration of Voltaro GmbH, with 22 employees"
+          ]
+        }
+      ],
+      "reference_answer": "It closed on 15 January 2026; Voltaro has 22 employees."
+    },
+    {
+      "id": "ar25-14",
+      "type": "table",
+      "question": "How many Brightline employees work in the Turin office?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 5,
+          "snippets": [
+            "Turin: 61 employees."
+          ]
+        }
+      ],
+      "reference_answer": "61."
+    },
+    {
+      "id": "ar25-15",
+      "type": "fact",
+      "question": "What greenhouse gas emissions did Brightline's business travel cause in 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 5,
+          "snippets": [
+            "Business travel caused 1,180 tonnes of CO2 equivalent (scope 3)"
+          ]
+        }
+      ],
+      "reference_answer": "1,180 tonnes of CO2 equivalent."
+    },
+    {
+      "id": "isp-01",
+      "type": "fact",
+      "question": "Who owns Brightline's information security policy?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 1,
+          "snippets": [
+            "Owner: Chief Information Security Officer (CISO), Marco Bellandi."
+          ]
+        }
+      ],
+      "reference_answer": "The Chief Information Security Officer, Marco Bellandi."
+    },
+    {
+      "id": "isp-02",
+      "type": "fact",
+      "question": "What is the minimum length of a password at Brightline?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 3,
+          "snippets": [
+            "Passwords must have at least 14 characters."
+          ]
+        }
+      ],
+      "reference_answer": "14 characters."
+    },
+    {
+      "id": "isp-03",
+      "type": "paraphrase",
+      "question": "Do I have to change my password every few months?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 3,
+          "snippets": [
+            "Passwords are not changed periodically, but must be changed immediately if there is any suspicion that they are known to someone else."
+          ]
+        }
+      ],
+      "reference_answer": "No. It must be changed only, and immediately, if someone else may know it."
+    },
+    {
+      "id": "isp-04",
+      "type": "table",
+      "question": "How must Restricted information be stored?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 2,
+          "snippets": [
+            "Encrypted at rest and in transit; access logged; never stored on removable media"
+          ]
+        }
+      ],
+      "reference_answer": "Encrypted at rest and in transit, with access logged, and never on removable media."
+    },
+    {
+      "id": "isp-05",
+      "type": "fact",
+      "question": "How is information treated if nobody has classified it?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 2,
+          "snippets": [
+            "Information that has not been classified is treated as Confidential."
+          ]
+        }
+      ],
+      "reference_answer": "As Confidential."
+    },
+    {
+      "id": "isp-06",
+      "type": "table",
+      "question": "What is the first response time for a SEV-2 security incident?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 5,
+          "snippets": [
+            "or a production system degraded for several customers | 1 hour"
+          ]
+        }
+      ],
+      "reference_answer": "1 hour."
+    },
+    {
+      "id": "isp-07",
+      "type": "keyword",
+      "question": "What is the extension of the security hotline?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 5,
+          "snippets": [
+            "by calling the security hotline at extension 4444"
+          ]
+        }
+      ],
+      "reference_answer": "4444."
+    },
+    {
+      "id": "isp-08",
+      "type": "paraphrase",
+      "question": "How much data can we lose at most if a production database fails?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 6,
+          "snippets": [
+            "The recovery point objective (the maximum data loss accepted) is 15 minutes"
+          ]
+        }
+      ],
+      "reference_answer": "15 minutes of data (the recovery point objective)."
+    },
+    {
+      "id": "isp-09",
+      "type": "fact",
+      "question": "How long are daily backups kept?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 6,
+          "snippets": [
+            "Daily backups are kept for 35 days"
+          ]
+        }
+      ],
+      "reference_answer": "35 days."
+    },
+    {
+      "id": "isp-10",
+      "type": "table",
+      "question": "How long are recordings of support calls kept?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 7,
+          "snippets": [
+            "Recordings of support calls | 30 days"
+          ]
+        }
+      ],
+      "reference_answer": "30 days."
+    },
+    {
+      "id": "isp-11",
+      "type": "fact",
+      "question": "Within how many days must a critical vulnerability be fixed?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 7,
+          "snippets": [
+            "Vulnerabilities rated critical must be fixed within 7 days"
+          ]
+        }
+      ],
+      "reference_answer": "7 days."
+    },
+    {
+      "id": "isp-12",
+      "type": "paraphrase",
+      "question": "I am flying to a country considered dangerous. What do I need to do about my computer?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 4,
+          "snippets": [
+            "requires a loan laptop, which contains no customer data and is reset after the trip",
+            "at least 10 working days before departure"
+          ]
+        }
+      ],
+      "reference_answer": "Use a loan laptop with no customer data, requested at least 10 working days before departure."
+    },
+    {
+      "id": "isp-13",
+      "type": "fact",
+      "question": "When an employee is dismissed, when is their access revoked?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 3,
+          "snippets": [
+            "When someone leaves because of dismissal, access is revoked immediately, before they are informed."
+          ]
+        }
+      ],
+      "reference_answer": "Immediately, before they are informed."
+    },
+    {
+      "id": "isp-14",
+      "type": "fact",
+      "question": "For how long can an exception to the security policy be granted?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 8,
+          "snippets": [
+            "for a maximum of 6 months"
+          ]
+        }
+      ],
+      "reference_answer": "At most 6 months."
+    },
+    {
+      "id": "isp-15",
+      "type": "multi_page",
+      "question": "Within how long must an employee report a suspected security incident, and when must new employees complete the security awareness course?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 5,
+          "snippets": [
+            "must report a suspected incident to the Security Operations team within 1 hour"
+          ]
+        },
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 1,
+          "snippets": [
+            "New employees complete the security awareness course within their first 10 working days"
+          ]
+        }
+      ],
+      "reference_answer": "A suspected incident within 1 hour; the course within their first 10 working days."
+    },
+    {
+      "id": "fs-01",
+      "type": "keyword",
+      "question": "What does error FS-212 mean?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 8,
+          "snippets": [
+            "A vehicle is assigned to a depot that is closed at the planned start time"
+          ]
+        }
+      ],
+      "reference_answer": "A vehicle is assigned to a depot that is closed at the planned start time."
+    },
+    {
+      "id": "fs-02",
+      "type": "keyword",
+      "question": "What should I do about error FS-117?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 8,
+          "snippets": [
+            "Download the error report, correct the rows and import the file again"
+          ]
+        }
+      ],
+      "reference_answer": "Download the error report, correct the rows and import the file again."
+    },
+    {
+      "id": "fs-03",
+      "type": "keyword",
+      "question": "How should an administrator react to error FS-104?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 8,
+          "snippets": [
+            "No action needed; Fleetsight retries every 5 minutes and marks the connector Interrupted after 2 hours"
+          ]
+        }
+      ],
+      "reference_answer": "No action is needed: Fleetsight retries every 5 minutes and marks the connector Interrupted after 2 hours."
+    },
+    {
+      "id": "fs-04",
+      "type": "table",
+      "question": "Can a Fleetsight Planner change settings in the Administration area?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 2,
+          "snippets": [
+            "Change any setting in the Administration area"
+          ]
+        }
+      ],
+      "reference_answer": "No."
+    },
+    {
+      "id": "fs-05",
+      "type": "fact",
+      "question": "How many Owners can a Fleetsight organisation have?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 2,
+          "snippets": [
+            "Each organisation must have at least one Owner and no more than three."
+          ]
+        }
+      ],
+      "reference_answer": "At least one and at most three."
+    },
+    {
+      "id": "fs-06",
+      "type": "paraphrase",
+      "question": "Do people who only look at dashboards count towards our Fleetsight user limit?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 2,
+          "snippets": [
+            "Viewer accounts are free and are not counted against the limit."
+          ]
+        }
+      ],
+      "reference_answer": "No. Viewer accounts are free and are not counted against the limit."
+    },
+    {
+      "id": "fs-07",
+      "type": "fact",
+      "question": "How late can telematics data arrive and still be used to recompute past Fleetsight reports?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 4,
+          "snippets": [
+            "Data that arrives more than 72 hours late is stored, but is not used to recompute past reports."
+          ]
+        }
+      ],
+      "reference_answer": "Up to 72 hours; data arriving later is stored but not used to recompute past reports."
+    },
+    {
+      "id": "fs-08",
+      "type": "table",
+      "question": "What does the connector status Delayed mean in Fleetsight?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 4,
+          "snippets": [
+            "Delayed | No data for between 15 minutes and 2 hours"
+          ]
+        }
+      ],
+      "reference_answer": "No data has been received for between 15 minutes and 2 hours."
+    },
+    {
+      "id": "fs-09",
+      "type": "fact",
+      "question": "How long does Fleetsight keep raw position data?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 4,
+          "snippets": [
+            "Raw position data is kept for 25 months and then deleted"
+          ]
+        }
+      ],
+      "reference_answer": "25 months."
+    },
+    {
+      "id": "fs-10",
+      "type": "fact",
+      "question": "What is the largest radius allowed for a circular geofence?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 5,
+          "snippets": [
+            "a circle with a radius between 50 m and 5 km"
+          ]
+        }
+      ],
+      "reference_answer": "5 km."
+    },
+    {
+      "id": "fs-11",
+      "type": "paraphrase",
+      "question": "Why doesn't Fleetsight register a truck as having entered a zone after a single GPS reading?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 5,
+          "snippets": [
+            "a vehicle is considered inside a geofence only after two consecutive positions inside it"
+          ]
+        }
+      ],
+      "reference_answer": "A vehicle counts as inside a geofence only after two consecutive positions inside it, to avoid false events caused by GPS errors."
+    },
+    {
+      "id": "fs-12",
+      "type": "fact",
+      "question": "When are the Fleetsight forecasting models retrained?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 6,
+          "snippets": [
+            "The forecasting models are retrained every week, on Sunday at 02:00 UTC"
+          ]
+        }
+      ],
+      "reference_answer": "Every week, on Sunday at 02:00 UTC."
+    },
+    {
+      "id": "fs-13",
+      "type": "paraphrase",
+      "question": "How many days ahead does Fleetsight predict the workload of each depot?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 6,
+          "snippets": [
+            "forecasts the number of orders per depot for the next 14 days"
+          ]
+        }
+      ],
+      "reference_answer": "14 days."
+    },
+    {
+      "id": "fs-14",
+      "type": "fact",
+      "question": "What is the rate limit of the Fleetsight API?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 7,
+          "snippets": [
+            "Requests are limited to 600 per minute per organisation, with bursts of up to 100 requests per second."
+          ]
+        }
+      ],
+      "reference_answer": "600 requests per minute per organisation, with bursts of up to 100 requests per second."
+    },
+    {
+      "id": "fs-15",
+      "type": "fact",
+      "question": "When will version v2 of the Fleetsight API be switched off?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 7,
+          "snippets": [
+            "version v2 will be switched off on 30 June 2026"
+          ]
+        }
+      ],
+      "reference_answer": "30 June 2026."
+    },
+    {
+      "id": "fs-16",
+      "type": "paraphrase",
+      "question": "Our server that receives Fleetsight notifications was down for an hour. Are those events lost?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 7,
+          "snippets": [
+            "the event is sent again up to 8 times over 24 hours"
+          ]
+        }
+      ],
+      "reference_answer": "No: events that are not acknowledged are sent again up to 8 times over 24 hours."
+    },
+    {
+      "id": "fs-17",
+      "type": "table",
+      "question": "What is the first response time for a Priority 3 Fleetsight support request?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 9,
+          "snippets": [
+            "a question about configuration | 1 business day"
+          ]
+        }
+      ],
+      "reference_answer": "1 business day."
+    },
+    {
+      "id": "fs-18",
+      "type": "fact",
+      "question": "When does planned Fleetsight maintenance take place?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 9,
+          "snippets": [
+            "takes place on Sundays between 00:00 and 04:00 UTC"
+          ]
+        }
+      ],
+      "reference_answer": "On Sundays between 00:00 and 04:00 UTC."
+    },
+    {
+      "id": "fs-19",
+      "type": "multi_page",
+      "question": "How long is an invitation to Fleetsight valid, and how long is a new API key valid?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 2,
+          "snippets": [
+            "An invitation is valid for 7 days."
+          ]
+        },
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 7,
+          "snippets": [
+            "A key expires 365 days after its creation"
+          ]
+        }
+      ],
+      "reference_answer": "An invitation 7 days; an API key 365 days."
+    },
+    {
+      "id": "par-01",
+      "type": "paraphrase",
+      "question": "Can I fly business class to Rome on a two-hour flight?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 1,
+          "snippets": [
+            "Business class is allowed only for flights with a scheduled duration of more than 8 hours."
+          ]
+        }
+      ],
+      "reference_answer": "No. Business class is allowed only for flights longer than 8 hours."
+    },
+    {
+      "id": "par-02",
+      "type": "paraphrase",
+      "question": "How much does Brightline pay me per kilometre if I drive my own vehicle for work?",
+      "expected": [
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 2,
+          "snippets": [
+            "Use of a private car is reimbursed at EUR 0.42 per kilometre"
+          ]
+        }
+      ],
+      "reference_answer": "EUR 0.42 per kilometre."
+    },
+    {
+      "id": "par-03",
+      "type": "paraphrase",
+      "question": "If Calder Freight and Brightline disagree and their senior managers can't settle it, who decides?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4,
+          "snippets": [
+            "it shall be referred to arbitration in London under the LCIA Rules"
+          ]
+        }
+      ],
+      "reference_answer": "An arbitration in London under the LCIA Rules."
+    },
+    {
+      "id": "par-04",
+      "type": "paraphrase",
+      "question": "How high off the ground should the humidity controller be installed?",
+      "expected": [
+        {
+          "source": "HX-200-Controller-Manual.pdf",
+          "page": 1,
+          "snippets": [
+            "at least 1.5 m above the floor"
+          ]
+        }
+      ],
+      "reference_answer": "At least 1.5 m above the floor."
+    },
+    {
+      "id": "par-05",
+      "type": "paraphrase",
+      "question": "Can Orvieto Foods offer Shelfwise to other companies as an online service?",
+      "expected": [
+        {
+          "source": "Software-License-Agreement-Orvieto.pdf",
+          "page": 1,
+          "snippets": [
+            "nor make it available to third parties as a service"
+          ]
+        }
+      ],
+      "reference_answer": "No."
+    },
+    {
+      "id": "par-06",
+      "type": "paraphrase",
+      "question": "In which cities is Calder Freight's data physically kept?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3,
+          "snippets": [
+            "in Frankfurt (primary) and Dublin (backup)"
+          ]
+        }
+      ],
+      "reference_answer": "Frankfurt (primary) and Dublin (backup)."
+    },
+    {
+      "id": "md-04",
+      "type": "multi_doc",
+      "question": "By how much did Brightline's revenue grow from 2023 to 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 2,
+          "snippets": [
+            "Revenue: EUR 48.6 million (2023: EUR 37.1 million)"
+          ]
+        },
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 2,
+          "snippets": [
+            "Revenue: EUR 59.3 million (2024: EUR 48.6 million)"
+          ]
+        }
+      ],
+      "reference_answer": "From EUR 37.1 million in 2023 to EUR 59.3 million in 2025: EUR 22.2 million, about 60%."
+    },
+    {
+      "id": "md-05",
+      "type": "multi_doc",
+      "question": "Did Brightline's 2025 revenue fall within the outlook given in the 2024 annual report?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 4,
+          "snippets": [
+            "For 2025 the company expects revenue between EUR 58 and 61 million"
+          ]
+        },
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 2,
+          "snippets": [
+            "Revenue: EUR 59.3 million (2024: EUR 48.6 million)"
+          ]
+        }
+      ],
+      "reference_answer": "Yes: EUR 59.3 million, within the expected EUR 58 to 61 million."
+    },
+    {
+      "id": "md-06",
+      "type": "multi_doc",
+      "question": "How many customers did Fleetsight gain during 2025?",
+      "expected": [
+        {
+          "source": "Annual-Report-2024.pdf",
+          "page": 3,
+          "snippets": [
+            "grew to 61 customers"
+          ]
+        },
+        {
+          "source": "Annual-Report-2025.pdf",
+          "page": 4,
+          "snippets": [
+            "grew to 84 customers"
+          ]
+        }
+      ],
+      "reference_answer": "23, from 61 to 84."
+    },
+    {
+      "id": "md-07",
+      "type": "multi_doc",
+      "question": "A security incident involves Calder Freight's personal data. Within how long must Calder be notified, and does Brightline's security policy set the same deadline?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 3,
+          "snippets": [
+            "in any case within 24 hours of becoming aware of it"
+          ]
+        },
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 5,
+          "snippets": [
+            "the customer is notified without undue delay and in any case within 24 hours"
+          ]
+        }
+      ],
+      "reference_answer": "Within 24 hours; the security policy sets the same 24-hour limit."
+    },
+    {
+      "id": "md-08",
+      "type": "multi_doc",
+      "question": "Is the first-response time for Priority 1 incidents in the Fleetsight administrator guide the same as in the Calder Freight agreement?",
+      "expected": [
+        {
+          "source": "Fleetsight-Administrator-Guide.pdf",
+          "page": 9,
+          "snippets": [
+            "30 minutes, 24 hours a day, 7 days a week"
+          ]
+        },
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 2,
+          "snippets": [
+            "Priority 1 Incidents (platform unavailable for all users) shall receive a first response within 30 minutes"
+          ]
+        }
+      ],
+      "reference_answer": "Yes: 30 minutes, 24 hours a day, 7 days a week, in both."
+    },
+    {
+      "id": "md-09",
+      "type": "multi_doc",
+      "question": "When the Calder Freight agreement ends, how long is its data available for export, and when does Brightline's security policy require it to be deleted?",
+      "expected": [
+        {
+          "source": "Master-Services-Agreement-Calder.pdf",
+          "page": 4,
+          "snippets": [
+            "make the Customer's data available for export for sixty (60) days"
+          ]
+        },
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 7,
+          "snippets": [
+            "then deleted 60 days after it ends, after the export period"
+          ]
+        }
+      ],
+      "reference_answer": "Available for export for 60 days, then deleted 60 days after the contract ends."
+    },
+    {
+      "id": "md-10",
+      "type": "multi_doc",
+      "question": "An employee loses a company laptop and a corporate credit card on a business trip. By when must each loss be reported?",
+      "expected": [
+        {
+          "source": "Information-Security-Policy.pdf",
+          "page": 4,
+          "snippets": [
+            "A lost or stolen device must be reported to the IT service desk within 1 hour"
+          ]
+        },
+        {
+          "source": "Travel-and-Expense-Policy.pdf",
+          "page": 3,
+          "snippets": [
+            "Lost or stolen cards must be reported to the finance team within 24 hours."
+          ]
+        }
+      ],
+      "reference_answer": "The laptop within 1 hour, to the IT service desk; the card within 24 hours, to the finance team."
+    },
+    {
+      "id": "un-08",
+      "type": "unanswerable",
+      "question": "What was Gridpulse's revenue in 2024?",
+      "expected": [],
+      "reference_answer": "Not stated in the documents."
+    },
+    {
+      "id": "un-09",
+      "type": "unanswerable",
+      "question": "What is the price of the Fleetsight Enterprise plan?",
+      "expected": [],
+      "reference_answer": "Not stated in the documents."
+    },
+    {
+      "id": "un-10",
+      "type": "unanswerable",
+      "question": "Who is Brightline's Data Protection Officer?",
+      "expected": [],
+      "reference_answer": "Not stated in the documents."
+    },
+    {
+      "id": "un-11",
+      "type": "unanswerable",
+      "question": "How many API keys can a Fleetsight workspace have at most?",
+      "expected": [],
+      "reference_answer": "Not stated in the documents."
+    },
+    {
+      "id": "un-12",
+      "type": "unanswerable",
+      "question": "What was Brightline's net profit in the first half of 2025?",
+      "expected": [],
+      "reference_answer": "Not stated in the documents."
+    },
+    {
+      "id": "un-13",
+      "type": "unanswerable",
+      "question": "How many SEV-1 security incidents did Brightline have in 2025?",
+      "expected": [],
+      "reference_answer": "Not stated in the documents."
     }
   ]
 }

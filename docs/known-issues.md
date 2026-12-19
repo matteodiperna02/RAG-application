@@ -57,7 +57,7 @@ The first items of the [optimization analysis](optimization-analysis.md) (§ 8, 
 
 Ordered by priority.
 
-1. **Better ranking (0.5.0):** a larger golden set, then a local cross-encoder reranker with a relevance threshold ([optimization-analysis.md § 3.2](optimization-analysis.md#32-reranking)).
+1. **Better ranking (0.5.0):** ✅ a larger golden set (128 questions, [development.md § 7.8](development.md#78-golden-set-v2-and-its-baseline-050)), then a local cross-encoder reranker with a relevance threshold ([optimization-analysis.md § 3.2](optimization-analysis.md#32-reranking)).
 2. **Document management:** delete stored documents from the UI (KI-7). Listing, opening and selecting them is done (0.3.0, [ADR-0013](adr/0013-document-library-and-scoped-questions.md)).
 3. **Conversation:** pass recent messages to the query function (KI-6).
 4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
