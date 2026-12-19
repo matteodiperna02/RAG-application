@@ -27,6 +27,7 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 11. [Demo](#11-demo)
 12. [Version and roadmap](#12-version-and-roadmap)
 13. [Documentation](#13-documentation)
+14. [License](#14-license)
 
 ---
 
@@ -390,7 +391,7 @@ The next items of the [optimization analysis](docs/optimization-analysis.md): a 
 
 | Feature | What it does |
 |---|---|
-| — | — |
+| **Open-source license** | The project is licensed under the AGPL-3.0 ([LICENSE](LICENSE), [ADR-0019](docs/adr/0019-agpl-license.md)), so it can be offered as a hosted service with PyMuPDF and without a commercial license. The sidebar links to the source code (`RAG_SOURCE_URL`), and a test fails if a dependency with an incompatible license is added. |
 
 ### 12.2 Version `0.4.0` (2026-12-19): measurable retrieval quality
 
@@ -478,3 +479,11 @@ Start from the documentation index: **[docs/README.md](docs/README.md)**.
 | [Architecture Decision Records](docs/adr/README.md) | Why each main design choice was made |
 | Technology guides | [Inngest](docs/technologies/inngest.md) · [Qdrant](docs/technologies/qdrant.md) · [Docker](docs/technologies/docker.md) · [Streamlit UI](docs/technologies/streamlit.md) |
 | [Changelog](CHANGELOG.md) | What changed in each milestone |
+
+---
+
+## 14. License
+
+Copyright (C) 2026 matteodiperna02. This program is free software: you can redistribute it and/or modify it under the terms of the **GNU Affero General Public License** as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for the full text.
+
+If you run a modified version for users over a network, the AGPL requires offering them its source: set `RAG_SOURCE_URL` to where it is published. Why this license: [ADR-0019](docs/adr/0019-agpl-license.md).

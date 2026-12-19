@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+- **License: AGPL-3.0-or-later** ([ADR-0019](docs/adr/0019-agpl-license.md)): `LICENSE` with the full text, `license` and `license-files` in `pyproject.toml`. This covers the use of PyMuPDF (AGPL) in a hosted service. Solves KI-15 and closes plan item 0.6.
+- The sidebar footer links to the source code (*Source code · AGPL-3.0*); new setting `RAG_SOURCE_URL`.
+- `tests/unit/test_dependency_licenses.py`: fails if an installed package has a license incompatible with the AGPL, or declares none and hasn't been reviewed.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from rag_application.config import DEFAULT_TOP_K
+from rag_application.config import DEFAULT_TOP_K, SOURCE_URL
 from rag_application.ui import evidence, rag_client
 from rag_application.ui.library import doc_key, doc_label, scope
 from rag_application.ui.sources import evidence_snippets, find_source_file, group_citations, quoted_groups
@@ -548,6 +548,8 @@ with st.sidebar:
                 if st.button("Clear", type="primary", icon=":material/delete:", key="clear_chat_confirm", width="stretch"):
                     ss.messages = []
                     st.rerun()
+    # AGPL § 13: users of the app over a network are offered its source (ADR-0019)
+    st.caption(f"[Source code]({SOURCE_URL}) · AGPL-3.0")
 
 # --- Main: chat --------------------------------------------------------------
 selected = selected_keys()
