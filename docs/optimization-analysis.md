@@ -39,7 +39,7 @@ The core is solid for a single tenant: idempotent ingestion, page-level citation
 
 Two findings need attention before any public launch, whatever else is chosen:
 
-- **PyMuPDF is AGPL-licensed** ([§ 7.3](#73-licensing-pymupdf-is-agpl)). Offering the product over a network triggers the AGPL's source-disclosure obligations unless a commercial license is bought or the dependency is replaced.
+- **PyMuPDF is AGPL-licensed** ([§ 7.3](#73-licensing-pymupdf-is-agpl)). Offering the product over a network triggers the AGPL's source-disclosure obligations unless a commercial license is bought or the dependency is replaced. *Decided on 2026-12-19: the project itself is AGPL-3.0 ([ADR-0019](adr/0019-agpl-license.md)).*
 - **The UI reads run results through the Inngest dev server's internal GraphQL API** ([ADR-0014](adr/0014-poll-runs-through-graphql.md)), which does not exist in Inngest Cloud. The result path must be redesigned for production ([§ 6.4](#64-getting-results-back-to-the-client)).
 
 ---
@@ -409,6 +409,8 @@ Streamlit is effective for the current single-user UI, but it is a poor fit for 
 
 ### 7.3 Licensing: PyMuPDF is AGPL
 
+> **Status: decided** on 2026-12-19 ([ADR-0019](adr/0019-agpl-license.md)): the project is licensed under the AGPL-3.0 (option 4 below, not in the original list). The UI links to the source (`RAG_SOURCE_URL`), and `tests/unit/test_dependency_licenses.py` checks the license of every dependency in CI, instead of `pip-licenses`.
+
 `pymupdf` is distributed under the **AGPL-3.0** (with a commercial license available from its publisher). The AGPL extends its obligations to software offered to users **over a network**, so a SaaS using it must either release its own source under the AGPL or buy the commercial license. It is used today in `ui/evidence.py` and in the test PDF factory.
 
 Options:
@@ -416,6 +418,7 @@ Options:
 1. Buy the commercial license.
 2. Replace it with permissively licensed libraries: `pypdfium2` (Apache-2.0/BSD) gives text with character boxes and page rendering; `pdfplumber` (MIT) gives word boxes; PDF.js (Apache-2.0) renders in the browser.
 3. Keep it only in tests and internal tools that are not offered to users.
+4. License the project itself under the AGPL-3.0 and offer its source to every user.
 
 Decide before the first external customer. A license review of the whole dependency tree (for example with `pip-licenses`) belongs in CI.
 
@@ -434,7 +437,7 @@ Effort is for one developer familiar with the codebase. Impact: **H** high, **M*
 | 0.3 | ✅ Flow control: throttle embeddings, concurrency on queries (KI-8) (done 2026-12-18) | § 6.5 | M (stability) | Hours |
 | 0.4 | ✅ Deduplicate passages; similarity threshold (done 2026-12-18, [ADR-0018](adr/0018-quantization-threshold-dedup.md)) | § 3.5 | M (quality) | 1 day |
 | 0.5 | ✅ CI running the test suite with a Qdrant service (done 2026-12-18, `.github/workflows/tests.yml`) | § 6.8 | M (safety) | 1 day |
-| 0.6 | Licensing decision on PyMuPDF | § 7.3 | H (legal) | Decision |
+| 0.6 | ✅ Licensing decision on PyMuPDF: the project is AGPL-3.0 (done 2026-12-19, [ADR-0019](adr/0019-agpl-license.md)) | § 7.3 | H (legal) | Decision |
 
 ### Phase 1: retrieval quality (2–3 weeks)
 

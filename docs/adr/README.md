@@ -22,6 +22,7 @@ An ADR records one significant design decision: the context, the decision and it
 | [0016](0016-hybrid-search-bm25-rrf.md) | Hybrid search: dense + BM25 in one collection, fused with RRF, behind an alias | Accepted | 2026-12-17 |
 | [0017](0017-parallel-store-then-switch-ingestion.md) | Ingestion: stored chunks, parallel batches, store then switch | Accepted | 2026-12-18 |
 | [0018](0018-quantization-threshold-dedup.md) | Dense vectors quantized to int8; passages filtered by similarity and deduplicated | Accepted | 2026-12-18 |
+| [0019](0019-agpl-license.md) | The project is licensed under the AGPL-3.0 | Accepted | 2026-12-19 |
 
 ## Template
 

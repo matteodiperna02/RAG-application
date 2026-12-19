@@ -75,4 +75,7 @@ EVAL_JUDGE_MODEL = os.getenv("RAG_EVAL_JUDGE_MODEL", "gpt-4o")  # env; grades an
 EVAL_TOP_K = DEFAULT_TOP_K  # passages per question in an eval run, unless --top-k is given
 
 # --- UI -------------------------------------------------------------------------
+# The app is AGPL-3.0 (ADR-0019): users reaching it over a network must be offered its source (AGPL § 13).
+# Point this at the repository, or the exact tag, of the version that is running.
+SOURCE_URL = os.getenv("RAG_SOURCE_URL", "https://github.com/matteodiperna02/RAG-application")  # env
 UPLOADS_DIR = Path(os.getenv("RAG_UPLOADS_DIR", "uploads")).resolve()  # env; relative to the working directory

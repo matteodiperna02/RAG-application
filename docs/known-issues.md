@@ -71,6 +71,7 @@ Ideas that aren't planned for a version yet are in [future-features.md](future-f
 
 | Version | Issue | Resolution |
 |---|---|---|
+| 0.5.0 | **KI-15:** `pymupdf` is AGPL-3.0, and the project had no license, so it couldn't be offered as a hosted service without buying PyMuPDF's commercial license. | The project is licensed under the AGPL-3.0, the UI links to its source, and a test keeps every dependency compatible ([ADR-0019](adr/0019-agpl-license.md)). |
 | 0.4.0 | **KI-12:** with *Replace* on, a document was deleted before its new version was stored, so it was missing from search during re-ingestion, and stayed partly indexed if the run failed. | Store then switch: new points are stored inactive and `activate` switches them in and removes the old version in one Qdrant request; a failed run's points are discarded by its failure handler and by a daily clean-up ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). |
 | 0.4.0 | **KI-8:** no flow control configured. | Ingestion: at most 4 batch steps at once across all runs, 20 new runs per minute; questions: at most 10 at once ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). |
 | 0.2.0 | **KI-1:** re-ingesting a file with fewer chunks left the old extra chunks in Qdrant. | Step `delete-old` removes a document's earlier points before storing the new ones ([ADR-0012](adr/0012-content-hash-document-identity.md)). |

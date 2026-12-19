@@ -3,6 +3,8 @@ name = "rag-application"
 version = "0.4.0"
 description = "PDF RAG application with FastAPI, Inngest, LlamaIndex, OpenAI, Qdrant and Streamlit"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [
     { name = "matteodiperna02", email = "dipernamatteo.personale02@gmail.com" }
 ]

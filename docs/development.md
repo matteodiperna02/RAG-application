@@ -178,6 +178,7 @@ Some tests fail on purpose when a decision changes. Update them only when the ch
 | `test_answer.py::test_user_prompt_snapshot` | The exact prompt text. |
 | `test_answer.py::test_answer_format_schema_is_strict` | The strict JSON schema required by OpenAI structured outputs. |
 | `test_inngest_endpoint.py` | Function IDs and event names used by the UI and the dashboard. |
+| `test_dependency_licenses.py` | Every installed package has a license an AGPL-3.0 project can use ([ADR-0019](adr/0019-agpl-license.md)). A new dependency without license metadata fails it until it is checked at the source and added to `REVIEWED`. |
 
 The automated tests don't cover the Streamlit UI. Run the manual test plan below for any change to `ui/app.py`, and once in full before a release.
 
