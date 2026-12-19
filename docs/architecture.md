@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **System** | RAG-application, version 0.3.0 |
+| **System** | RAG-application, version 0.4.0 |
 | **Scope** | Single-tenant core of a SaaS for question answering over PDFs; development deployment on one host |
 | **Related** | [interfaces.md](interfaces.md) · [configuration.md](configuration.md) · [ADRs](adr/README.md) |
 

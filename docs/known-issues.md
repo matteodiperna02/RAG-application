@@ -1,6 +1,6 @@
 # Known issues and roadmap
 
-Status as of version 0.3.0 (2026-12-13), with the changes of the unreleased 0.4.0.
+Status as of version 0.4.0 (2026-12-19).
 
 ---
 
@@ -42,11 +42,22 @@ Requests from a manual test of 0.2.0, where an unrelated PDF was listed as a sou
 | 3 | ✅ **Sidebar redesign and themes:** collapsible sections, fixed width, Light / Dark / System theme. | **Done:** both themes render the sidebar correctly. |
 | 4 | ✅ **Fast page loads:** run results read through the dev server's GraphQL API ([ADR-0014](adr/0014-poll-runs-through-graphql.md)). | **Done:** the library loads in ~0.4 s instead of ~15 s. |
 
-### 2.3 Later versions
+### 2.3 Version 0.4.0: measurable retrieval quality (released 2026-12-19)
+
+The first items of the [optimization analysis](optimization-analysis.md) (§ 8, phases 0 and 1).
+
+| # | Item | Done when |
+|---|---|---|
+| 1 | ✅ **Offline evaluation** with a 60-question golden set and the 0.3.0 baseline ([ADR-0015](adr/0015-offline-evaluation-suite.md)). | **Done:** every retrieval change is judged against `eval/baseline.json`. |
+| 2 | ✅ **Hybrid search** (dense + BM25, RRF) and alias-based re-index ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md)). | **Done:** MRR 0.682 → 0.758, no regression. |
+| 3 | ✅ **Flow control** (KI-8) and **store-then-switch, parallel ingestion** (KI-12) ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). | **Done:** a failed re-ingestion leaves the old version searchable. |
+| 4 | ✅ **Similarity threshold, deduplication, int8 quantization** ([ADR-0018](adr/0018-quantization-threshold-dedup.md)). | **Done:** 60 % of unrelated passages dropped, 4× less vector RAM, no regression. |
+
+### 2.4 Later versions
 
 Ordered by priority.
 
-1. ✅ **Flow control** (KI-8) and **store-then-switch ingestion** (KI-12): done for 0.4.0 ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)).
+1. **Better ranking (0.5.0):** a larger golden set, then a local cross-encoder reranker with a relevance threshold ([optimization-analysis.md § 3.2](optimization-analysis.md#32-reranking)).
 2. **Document management:** delete stored documents from the UI (KI-7). Listing, opening and selecting them is done (0.3.0, [ADR-0013](adr/0013-document-library-and-scoped-questions.md)).
 3. **Conversation:** pass recent messages to the query function (KI-6).
 4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.

@@ -8,7 +8,7 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 
 | Version | Status | Next version |
 |---|---|---|
-| **`0.3.0`** (2026-12-13) | Stable single-tenant core, now with a document library: list, open and select stored documents to scope questions; only quoted documents are shown as sources; redesigned sidebar with light and dark theme. Single host, development mode | `0.4.0` (in development): measurable quality and hybrid search, see [§ 12.1](#121-next-version-040-unreleased-measurable-retrieval-quality); later versions move toward the hosted multi-tenant service ([roadmap](#12-version-and-roadmap)) |
+| **`0.4.0`** (2026-12-19) | Measurable retrieval quality: offline evaluation suite, hybrid search (meaning + exact words), parallel and safer ingestion, leaner and cheaper search, flow control. Single host, development mode | `0.5.0` (in development): better ranking with a local reranker, see [§ 12.1](#121-next-version-050-unreleased-better-ranking); later versions move toward the hosted multi-tenant service ([roadmap](#12-version-and-roadmap)) |
 
 ---
 
@@ -41,7 +41,7 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 | **Document library** | The sidebar lists every stored document, from all sessions. Click one to read it; uncheck documents to leave them out of your questions. |
 | **Document identity** | A document is identified by the hash of its bytes, not its name. Re-uploading the same file never duplicates it, and a new version leaves no stale chunks behind. With **Replace documents with the same name** on, a new file replaces the stored one with that name; off, both are kept and listed apart. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
-| **Automated tests** | `uv run pytest` runs about 320 tests in a few seconds: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
+| **Automated tests** | `uv run pytest` runs about 360 tests in about half a minute: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
 | **Quality evaluation** | `uv run python -m rag_application.evaluation run` measures retrieval (recall, MRR, nDCG), answers (faithfulness, relevance, correctness, judged by an LLM), evidence and refusals on a 60-question golden set, and compares them with a committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation)). |
 
 ---
@@ -331,7 +331,7 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 
 | Check | Expected result |
 |---|---|
-| `uv run pytest` | All tests pass, in a few seconds. With Qdrant stopped, the integration tests are *skipped* with the reason. Details: [docs/development.md § 4](docs/development.md#4-tests). |
+| `uv run pytest` | All tests pass, in about half a minute. With Qdrant stopped, the integration tests are *skipped* with the reason. Details: [docs/development.md § 4](docs/development.md#4-tests). |
 | `curl http://localhost:6333` | JSON with `"title":"qdrant - vector search engine"` |
 | `curl http://127.0.0.1:8010/api/inngest` | JSON with `"function_count": 3` and `"mode": "dev"` |
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
@@ -382,9 +382,17 @@ Full walkthrough with all screenshots, from the empty start page to scoped quest
 
 The project follows [Semantic Versioning](https://semver.org/); every change is listed in the [CHANGELOG](CHANGELOG.md).
 
-**Current version: `0.3.0`.** Below, the version in development and every published version with the features it added; the technical details of each change are in the [CHANGELOG](CHANGELOG.md).
+**Current version: `0.4.0`.** Below, the version in development and every published version with the features it added; the technical details of each change are in the [CHANGELOG](CHANGELOG.md).
 
-### 12.1 Next version `0.4.0` (unreleased): measurable retrieval quality
+### 12.1 Next version `0.5.0` (unreleased): better ranking
+
+The next items of the [optimization analysis](docs/optimization-analysis.md): a larger and harder golden set, so that changes the current one can't tell apart become measurable, then a local cross-encoder reranker. Nothing is merged yet; features are listed here as they land.
+
+| Feature | What it does |
+|---|---|
+| — | — |
+
+### 12.2 Version `0.4.0` (2026-12-19): measurable retrieval quality
 
 The first items of the [optimization analysis](docs/optimization-analysis.md): measure quality first, then improve the ranking, which the measurement showed to be the weak point.
 
@@ -401,7 +409,7 @@ The first items of the [optimization analysis](docs/optimization-analysis.md): m
 
 **Upgrading from 0.3.0:** collections created before 0.4.0 have no BM25 vectors and are searched by meaning only, with a warning in the backend log. Run the re-index once, with the app stopped: `uv run python -m rag_application.backend.reindex` (`--dry-run` shows what it would do). It copies the stored embeddings (no OpenAI cost), saves a backup in `qdrant_backups/` and quantizes the copy ([docs/development.md § 6.5](docs/development.md#65-re-index-the-collection)). Then restart the backend. If the collection is already hybrid, `reindex --quantize` is enough to get int8 quantization.
 
-### 12.2 Version `0.3.0` (2026-12-13): document library
+### 12.3 Version `0.3.0` (2026-12-13): document library
 
 Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as a source.
 
@@ -417,7 +425,7 @@ Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as 
 | **New Inngest function** | `RAG: List documents` (event `rag/list_documents`), which the library uses; the query event accepts `doc_ids` and `legacy_sources` to limit the search. |
 | **One-command start** | `./start.sh` checks the prerequisites, starts Qdrant, backend, Inngest and UI in order, and stops them all with `Ctrl+C` or `./stop.sh` ([§ 7](#7-running-the-application)). |
 
-### 12.3 Version `0.2.0` (2026-12-13): a stable base
+### 12.4 Version `0.2.0` (2026-12-13): a stable base
 
 Solved the three issues that kept the first release from being a reliable core for the product, because every later feature depends on them.
 
@@ -435,7 +443,7 @@ Solved the three issues that kept the first release from being a reliable core f
 
 **Upgrading from 0.1.0:** documents ingested by 0.1.0 have no content hash. They stay searchable (marked *0.1.0* in the library), and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
 
-### 12.4 Version `0.1.0` (2026-12-08): first end-to-end release
+### 12.5 Version `0.1.0` (2026-12-08): first end-to-end release
 
 The first end-to-end RAG pipeline.
 
@@ -448,7 +456,7 @@ The first end-to-end RAG pipeline.
 | **Observability** | Every ingestion and question is a traced run in the Inngest dashboard, with automatic retries. |
 | **Local stack** | FastAPI app serving the Inngest functions, Inngest dev server, Qdrant in Docker, uv project. |
 
-Later versions build on this core: flow control, deleting documents from the UI, chat history, OCR and the hosted multi-tenant deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
+Later versions build on this core: deleting documents from the UI, chat history, OCR and the hosted multi-tenant deployment. Full list: [docs/known-issues.md § 2](docs/known-issues.md#2-roadmap). Ideas not yet planned, such as asking questions by voice, are collected in [docs/future-features.md](docs/future-features.md).
 
 ---
 
