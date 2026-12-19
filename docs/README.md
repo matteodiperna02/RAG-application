@@ -1,6 +1,6 @@
 # Documentation
 
-Documentation for **RAG-application** `0.3.0`, a PDF question-answering service (SaaS) built on Retrieval-Augmented Generation. This release is the single-tenant core, run in development mode on one host. For installation and first run, start from the [project README](../README.md).
+Documentation for **RAG-application** `0.4.0`, a PDF question-answering service (SaaS) built on Retrieval-Augmented Generation. This release is the single-tenant core, run in development mode on one host. For installation and first run, start from the [project README](../README.md).
 
 ## Map
 

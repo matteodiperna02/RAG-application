@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Applies to** | Version 0.3.0 |
+| **Applies to** | Version 0.3.0; status notes updated through 0.4.0 (2026-12-19) |
 | **Date** | 2026-12-17 |
 | **Purpose** | What can be optimized in the product, why, how, and in which order |
 | **Related** | [architecture.md](architecture.md) · [known-issues.md](known-issues.md) · [future-features.md](future-features.md) · [ADRs](adr/README.md) |

@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
 ### Added
 - **Similarity threshold and deduplication** ([ADR-0018](docs/adr/0018-quantization-threshold-dedup.md)): passages with a cosine similarity to the question below `SCORE_THRESHOLD` (0.20, `RAG_SCORE_THRESHOLD`) aren't sent to the model, and neither are duplicates of a better-ranked passage (≥ 0.8 word overlap). On the golden set every relevant passage is kept, 60 % of the others are dropped, and the answer prompt is 7 % shorter, with no regression.
 - **int8 quantization** of the dense vectors, originals on disk, rescoring with 2× oversampling: 4× less RAM. New collections are quantized; `reindex --quantize` updates an existing one in place.
