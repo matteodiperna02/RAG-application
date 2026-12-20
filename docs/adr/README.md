@@ -23,6 +23,7 @@ An ADR records one significant design decision: the context, the decision and it
 | [0017](0017-parallel-store-then-switch-ingestion.md) | Ingestion: stored chunks, parallel batches, store then switch | Accepted | 2026-12-18 |
 | [0018](0018-quantization-threshold-dedup.md) | Dense vectors quantized to int8; passages filtered by similarity and deduplicated | Accepted | 2026-12-18 |
 | [0019](0019-agpl-license.md) | The project is licensed under the AGPL-3.0 | Accepted | 2026-12-19 |
+| [0020](0020-local-cross-encoder-reranking.md) | Reranking with a local cross-encoder (bge-reranker-v2-m3, int8, 10 candidates) | Accepted | 2026-12-20 |
 
 ## Template
 

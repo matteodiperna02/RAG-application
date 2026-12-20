@@ -4,15 +4,23 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
 ### Added
 - **License: AGPL-3.0-or-later** ([ADR-0019](docs/adr/0019-agpl-license.md)): `LICENSE` with the full text, `license` and `license-files` in `pyproject.toml`. This covers the use of PyMuPDF (AGPL) in a hosted service. Solves KI-15 and closes plan item 0.6.
 - The sidebar footer links to the source code (*Source code · AGPL-3.0*); new setting `RAG_SOURCE_URL`.
 - `tests/unit/test_dependency_licenses.py`: fails if an installed package has a license incompatible with the AGPL, or declares none and hasn't been reviewed.
+- **Reranking with a local cross-encoder** ([ADR-0020](docs/adr/0020-local-cross-encoder-reranking.md), plan item 1.4): search returns `RAG_RERANK_CANDIDATES` (10) passages and `BAAI/bge-reranker-v2-m3-int8`, run on the CPU by fastembed, keeps the best `top_k`, in a new Inngest step `rerank`. On golden set v2: recall@1 0.570 → 0.622, MRR 0.767 → 0.794, nDCG@5 0.814 → 0.840, recall@5 unchanged, about +1.4 s per question; `check` reports no regression. 20 candidates measured worse.
+- `backend/rerank.py`: model loaded once per process (in the background at backend startup), relevance 0–1 as `rerank_score` on every citation, optional `RAG_RERANK_THRESHOLD` (off), refuses unknown models and models whose license forbids commercial use; `python -m rag_application.backend.rerank` downloads the model, and `start.sh` runs it. Settings `RAG_RERANK_MODEL` (`none` turns reranking off), `RAG_RERANK_CANDIDATES`, `RAG_RERANK_THRESHOLD`, `RAG_MODELS_DIR` (`models/`, git-ignored).
+- Evaluation: `run --rerank-model`, `--rerank-candidates`, `--rerank-threshold`; reports record the reranker and its latency.
+- New dependency `fastembed` (Apache-2.0); `py-rust-stemmers` (MIT, no license metadata) added to the reviewed licenses.
+- [Plans for 1.0.0](docs/plans/1.0.0-reusable-rag-api.md): the RAG as a reusable API, in four versions (0.6.0 core service, 0.7.0 public API, 0.8.0 deployment and clients, 1.0.0 hardening).
 - **Golden set version 2** (plan item 1.1b, [docs/development.md § 7.8](docs/development.md#78-golden-set-v2-and-its-baseline-050)): three new corpus documents (`Annual-Report-2025`, `Information-Security-Policy`, `Fleetsight-Administrator-Guide`) and 68 new questions, 128 in all; new item types `paraphrase` and `table`.
 
 ### Changed
 - `eval/baseline.json` replaced by a baseline on golden set version 2 with the 0.4.0 retrieval: recall@1 0.570, MRR 0.767, recall@5 0.978, correctness 0.965, correct refusals 0.923. Reports made on the first golden set are no longer comparable with it (different `dataset_fingerprint`).
 - Golden set: questions `ar-07`, `ar-08` and `ar-10` name the year 2024, which the 2025 report made necessary.
+- `RAGCitation` has a new field `rerank_score` (`None` without reranking); citations are ordered by it when reranking is on.
 
 ## [0.4.0] - 2026-12-19
 

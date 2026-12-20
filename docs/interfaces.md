@@ -94,7 +94,8 @@ Without `doc_ids` and `legacy_sources` (or with both empty), every document is s
 
 | Step ID | Kind | Output |
 |---|---|---|
-| `embed-and-search` | `step.run` | `RAGSearchResult` |
+| `embed-and-search` | `step.run` | `RAGSearchResult`: `top_k` passages, or `RAG_RERANK_CANDIDATES` with reranking |
+| `rerank` | `step.run` | `RAGSearchResult`: the best `top_k`, each citation with `rerank_score`. Only when reranking is on ([ADR-0020](adr/0020-local-cross-encoder-reranking.md)) |
 | `llm-answer` | `step.ai.infer` | OpenAI chat completion (raw) |
 
 ### 3.3 Run output (`RAGQueryResult`)

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **System** | RAG-application, version 0.4.0 |
+| **System** | RAG-application, version 0.5.0 |
 | **Scope** | Single-tenant core of a SaaS for question answering over PDFs; development deployment on one host |
 | **Related** | [interfaces.md](interfaces.md) · [configuration.md](configuration.md) · [ADRs](adr/README.md) |
 
@@ -135,6 +135,7 @@ evaluation/                 offline quality measurement, not part of the running
 | `backend/data_loader.py` | `load_and_chunk_pdf(path) → (chunks, pages)`: one `PDFReader` document per page, each split with `SentenceSplitter(1000, 200)`. `file_sha256(path)`. `embed_texts(texts)`: OpenAI embeddings, `EMBED_BATCH_SIZE` texts per request, through a client created on first use (`openai_client()`). | `llama-index`, `openai` |
 | `backend/chunk_store.py` | `save_chunks(doc_id, chunks, pages)` (atomic write), `load_chunks(doc_id) → (chunks, pages) \| None` (None when missing or made with other chunking settings), `delete_chunks(doc_id)`, in `CHUNKS_DIR` ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). | — |
 | `backend/vector_db.py` | `QdrantStorage`: creates the collection if missing (dense vector `dense`, 3072 dims, cosine; sparse vector `bm25` with IDF) and the payload indexes (`doc_id`, `source`, `ingest_id`, `active`, `ingested_at`), `upsert(ids, vectors, payloads)` (adds the BM25 vector from the text), `count(filter)`, `delete(filter) → n`, `activate(doc_id, source, replace, ingest_id, ingested_at) → {deleted, superseded}`, `discard_ingest(ingest_id)`, `discard_stale_ingests(started_before)`, `list_documents() → [{doc_id, source, chunks}]`, `search(vector, top_k, filter, query_text, mode) → {contexts, sources, citations}` (hybrid by default; dense only on collections from before 0.4.0). `scope_filter(doc_ids, legacy_sources)`: the filter that limits a search to some documents. `point_id(doc_id, i, ingest_id)`: deterministic point ID. `stale_points_filter(doc_id, source, replace)`: the points a new version replaces. `visible(filter)`: the filter without inactive points. Searches and the library never see points of an ingestion in progress. | `qdrant-client` |
+| `backend/rerank.py` | `enabled()`, `check_model(model)` (refuses unknown and non-commercial models), `cross_encoder()` (loads the fastembed model once), `scores(question, texts) → 0–1`, `rerank(question, citations, top_k, threshold) → citations`; CLI that downloads the model ([ADR-0020](adr/0020-local-cross-encoder-reranking.md)). | `fastembed` |
 | `backend/sparse.py` | `tokenize(text)`, `encode_document(text)`, `encode_query(text)`: BM25 sparse vectors computed locally. Pure functions. | `snowballstemmer` |
 | `backend/reindex.py` | CLI and `reindex(client, name)`: copies a collection into `<name>_vN` with the current schema, reusing stored dense vectors, then points the alias `<name>` at it. | `qdrant-client` |
 | `backend/custom_types.py` | `RAGDocument`, `RAGDocumentList`, `RAGIngestPlan`, `RAGUpsertResult`, `RAGActivateResult`, `RAGCleanupResult`, `RAGIngestResult`, `RAGCitation`, `RAGSearchResult`, `RAGQueryResult`. | `pydantic` |
@@ -190,6 +191,8 @@ User   UI          rag_client    Inngest          backend: RAG: Query PDF       
  │          │           │            │                    │── embed(question) ─────────────────▶│               │
  │          │           │            │                    │── query_points(dense + BM25, RRF) ─────────────────▶│
  │          │           │            │◀── RAGSearchResult─│                                     │               │
+ │          │           │            │── invoke ─────────▶│ step rerank (local cross-encoder, CPU)               │
+ │          │           │            │◀── RAGSearchResult─│ best top_k of the candidates        │               │
  │          │           │            │◀── step.ai.infer ──│ build numbered prompt               │               │
  │          │           │            │── chat completion (gpt-4o-mini, JSON schema) ───────────▶│               │
  │          │           │            │── result ─────────▶│ parse JSON, attach quotes           │               │
@@ -198,11 +201,12 @@ User   UI          rag_client    Inngest          backend: RAG: Query PDF       
  │ click a source → evidence.find_evidence(PDF, quotes) → highlighted crops (no backend call)   │               │
 ```
 
-1. **`embed-and-search`:** the question is embedded with the same model used at ingest and turned into a BM25 vector; Qdrant takes the 50 best chunks by each (dense: int8 vectors, rescored with the originals), fuses the two rankings with Reciprocal Rank Fusion and returns `2 × top_k` candidates ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md); `RAG_SEARCH_MODE` selects `dense` or `sparse` instead). The backend drops candidates with a cosine similarity to the question below 0.20 and duplicates of a better-ranked passage, and keeps up to `top_k` as `RAGSearchResult` ([ADR-0018](adr/0018-quantization-threshold-dedup.md)). If the event has `doc_ids` or `legacy_sources` (the documents checked in the library), the search runs only on those documents' points [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
-2. **Prompt:** the passages are numbered `[1] (source, page N)`; the model must answer only from them and return, for each sentence it relied on, the passage number and a verbatim quote.
-3. **`llm-answer`:** `ctx.step.ai.infer` with the OpenAI adapter, `gpt-4o-mini`, `max_tokens=1024`, `temperature=0.2`, `response_format=ANSWER_FORMAT` (strict JSON schema) ([ADR-0007](adr/0007-structured-answer-with-evidence.md)). The Inngest server sends the request, so it appears in the trace with its prompt, response and token usage.
-4. **Post-processing:** the JSON is parsed (if parsing fails, the raw text becomes the answer and evidence is empty), and each quote is attached to its passage's `RAGCitation.quotes`. Invalid passage numbers are ignored.
-5. **Evidence rendering** happens only in the UI, when the user opens a source ([ADR-0008](adr/0008-evidence-highlighting-in-the-ui.md)). The UI lists as sources only the documents the model quoted.
+1. **`embed-and-search`:** the question is embedded with the same model used at ingest and turned into a BM25 vector; Qdrant takes the 50 best chunks by each (dense: int8 vectors, rescored with the originals), fuses the two rankings with Reciprocal Rank Fusion and returns `2 × top_k` candidates ([ADR-0016](adr/0016-hybrid-search-bm25-rrf.md); `RAG_SEARCH_MODE` selects `dense` or `sparse` instead). The backend drops candidates with a cosine similarity to the question below 0.20 and duplicates of a better-ranked passage, and keeps up to `top_k` as `RAGSearchResult` ([ADR-0018](adr/0018-quantization-threshold-dedup.md)); with reranking on (the default) it keeps up to `RAG_RERANK_CANDIDATES` (10) instead. If the event has `doc_ids` or `legacy_sources` (the documents checked in the library), the search runs only on those documents' points [ADR-0013](adr/0013-document-library-and-scoped-questions.md).
+2. **`rerank`** (when `RAG_RERANK_MODEL` isn't `none`): a local cross-encoder, `bge-reranker-v2-m3` (int8, fastembed, CPU), scores each candidate together with the question and keeps the best `top_k`, each with its `rerank_score` (0–1); an optional `RAG_RERANK_THRESHOLD` drops weak ones. The model is loaded once per process, in the background at startup ([ADR-0020](adr/0020-local-cross-encoder-reranking.md)).
+3. **Prompt:** the passages are numbered `[1] (source, page N)`; the model must answer only from them and return, for each sentence it relied on, the passage number and a verbatim quote.
+4. **`llm-answer`:** `ctx.step.ai.infer` with the OpenAI adapter, `gpt-4o-mini`, `max_tokens=1024`, `temperature=0.2`, `response_format=ANSWER_FORMAT` (strict JSON schema) ([ADR-0007](adr/0007-structured-answer-with-evidence.md)). The Inngest server sends the request, so it appears in the trace with its prompt, response and token usage.
+5. **Post-processing:** the JSON is parsed (if parsing fails, the raw text becomes the answer and evidence is empty), and each quote is attached to its passage's `RAGCitation.quotes`. Invalid passage numbers are ignored.
+6. **Evidence rendering** happens only in the UI, when the user opens a source ([ADR-0008](adr/0008-evidence-highlighting-in-the-ui.md)). The UI lists as sources only the documents the model quoted.
 
 ### 6.3 Library: event `rag/list_documents`
 
@@ -281,3 +285,7 @@ Recorded in [adr/](adr/README.md):
 | [0014](adr/0014-poll-runs-through-graphql.md) | Poll run results through the dev server's GraphQL API |
 | [0015](adr/0015-offline-evaluation-suite.md) | Offline evaluation on a golden set, with page-level relevance and an LLM judge |
 | [0016](adr/0016-hybrid-search-bm25-rrf.md) | Hybrid search: dense + BM25 in one collection, fused with RRF, behind an alias |
+| [0017](adr/0017-parallel-store-then-switch-ingestion.md) | Ingestion: stored chunks, parallel batches, store then switch |
+| [0018](adr/0018-quantization-threshold-dedup.md) | Dense vectors quantized to int8; passages filtered by similarity and deduplicated |
+| [0019](adr/0019-agpl-license.md) | The project is licensed under the AGPL-3.0 |
+| [0020](adr/0020-local-cross-encoder-reranking.md) | Reranking with a local cross-encoder |
