@@ -353,3 +353,36 @@ def test_list_documents(client, storage):
     res = mocked.trigger(main.rag_list_documents, inngest.Event(name="rag/list_documents"), client)
     assert res.status is mocked.Status.COMPLETED, res.error
     assert res.output == {"documents": storage.documents}
+
+
+# --- Query with reranking (ADR-0020) -----------------------------------------------------------
+@pytest.fixture
+def reranking(monkeypatch):
+    """Reranking on, with a fake model that prefers passages mentioning "path"."""
+    monkeypatch.setattr(main.rerank, "enabled", lambda model=None: True)
+    monkeypatch.setattr(main.rerank, "scores", lambda q, texts, model=None: [0.9 if "Path" in t else 0.2 for t in texts])
+
+
+def test_query_reranks_candidates_into_top_k(client, storage, fake_openai, reranking, monkeypatch):
+    monkeypatch.setattr(main, "RERANK_CANDIDATES", 20)
+    storage.search_result = SEARCH
+    reply = json.dumps({"answer": "x", "evidence": [{"passage": 1, "quote": "Paths join vertices."}]})
+    res = mocked.trigger(
+        main.rag_query_pdf_ai, query_event(top_k="1"), client, step_stubs={"llm-answer": llm_reply(reply)}
+    )
+    assert res.status is mocked.Status.COMPLETED, res.error
+    assert storage.searches[0][1] == 20  # search returns the candidates, not top_k
+    out = res.output
+    assert out["num_contexts"] == 1
+    assert [c["text"] for c in out["citations"]] == ["Paths join vertices."]  # the reranker's choice, not search's first
+    assert out["citations"][0]["rerank_score"] == 0.9
+    assert out["citations"][0]["quotes"] == ["Paths join vertices."]  # passage numbers follow the reranked order
+
+
+def test_query_rerank_step_is_skipped_when_off(client, storage, fake_openai):
+    storage.search_result = SEARCH
+    reply = json.dumps({"answer": "x", "evidence": []})
+    res = mocked.trigger(main.rag_query_pdf_ai, query_event(), client, step_stubs={"llm-answer": llm_reply(reply)})
+    assert res.status is mocked.Status.COMPLETED, res.error
+    assert storage.searches[0][1] == main.DEFAULT_TOP_K
+    assert all(c["rerank_score"] is None for c in res.output["citations"])

@@ -9,11 +9,20 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from rag_application.backend import data_loader
+from rag_application.backend import data_loader, rerank
 from rag_application.backend.answer import attach_quotes, llm_request_body, parse_answer
 from rag_application.backend.custom_types import RAGCitation
 from rag_application.backend.vector_db import QdrantStorage, chunk_payload, point_id
-from rag_application.config import EMBED_DIM, LLM_MODEL, QDRANT_URL, SCORE_THRESHOLD, SEARCH_MODE
+from rag_application.config import (
+    EMBED_DIM,
+    LLM_MODEL,
+    QDRANT_URL,
+    RERANK_CANDIDATES,
+    RERANK_MODEL,
+    RERANK_THRESHOLD,
+    SCORE_THRESHOLD,
+    SEARCH_MODE,
+)
 from rag_application.evaluation import judge as judge_module
 from rag_application.evaluation import metrics
 from rag_application.evaluation.dataset import GoldenItem
@@ -26,6 +35,13 @@ class RunOptions:
     judge_model: str | None  # None: no LLM-as-judge (answer quality scores are left empty)
     search_mode: str = SEARCH_MODE  # hybrid, dense or sparse (QdrantStorage.search)
     score_threshold: float = SCORE_THRESHOLD  # passages below this cosine similarity are dropped; 0 = off
+    rerank_model: str = RERANK_MODEL  # "none" or empty: no reranking (ADR-0020)
+    rerank_candidates: int = RERANK_CANDIDATES  # passages search returns for the reranker
+    rerank_threshold: float = RERANK_THRESHOLD  # passages below this relevance are dropped; 0 = off
+
+    @property
+    def reranking(self) -> bool:
+        return rerank.enabled(self.rerank_model)
 
 
 def fresh_storage(collection: str, url: str = QDRANT_URL) -> QdrantStorage:
@@ -75,11 +91,21 @@ def evaluate_item(item: GoldenItem, storage: QdrantStorage, pdfs: dict[str, Path
     try:
         # embed-and-search, as in rag_query_pdf_ai
         t0 = time.perf_counter()
+        limit = max(options.rerank_candidates, options.top_k) if options.reranking else options.top_k
         found = storage.search(
-            data_loader.embed_texts([item.question])[0], options.top_k, query_text=item.question, mode=options.search_mode,
+            data_loader.embed_texts([item.question])[0], limit, query_text=item.question, mode=options.search_mode,
             score_threshold=options.score_threshold,
         )
-        citations = [RAGCitation(**c) for c in found["citations"]]
+        hits = found["citations"]
+        t_search = time.perf_counter()
+
+        # rerank, as in rag_query_pdf_ai
+        if options.reranking:
+            hits = rerank.rerank(
+                item.question, hits, options.top_k, options.rerank_threshold,
+                scorer=lambda q, texts: rerank.scores(q, texts, options.rerank_model),
+            )
+        citations = [RAGCitation(**c) for c in hits]
         t1 = time.perf_counter()
 
         # llm-answer
@@ -98,7 +124,7 @@ def evaluate_item(item: GoldenItem, storage: QdrantStorage, pdfs: dict[str, Path
             refused=refused,
             quotes=quotes,
             quotes_located=located,
-            latency_s={"retrieval": t1 - t0, "answer": t2 - t1},
+            latency_s={"retrieval": t1 - t0, "answer": t2 - t1, **({"rerank": t1 - t_search} if options.reranking else {})},
             tokens={"answer_prompt": response.usage.prompt_tokens, "answer_completion": response.usage.completion_tokens},
         )
         if item.answerable:

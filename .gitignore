@@ -25,6 +25,9 @@ chunks/
 .coverage
 htmlcov/
 
+# models downloaded by the reranker (backend/rerank.py)
+models/
+
 # logs written by start.sh
 logs/
 

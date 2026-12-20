@@ -14,6 +14,7 @@ REVIEWED = {
     "inngest": "Apache-2.0, LICENSE.md in github.com/inngest/inngest-py, checked 2026-12-19",
     "pymupdf4llm": "empty shim required by pymupdf 2.x (its METADATA says so); code is in pymupdf",
     "pymupdf-layout": "empty shim required by pymupdf 2.x (its METADATA says so); code is in pymupdf",
+    "py-rust-stemmers": "MIT, LICENSE in github.com/qdrant/py-rust-stemmers, checked 2026-12-20 (dependency of fastembed)",
 }
 
 # Licenses that can't be combined with an AGPL-3.0 program offered to others.

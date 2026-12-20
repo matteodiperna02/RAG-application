@@ -26,6 +26,8 @@ def _real_openai_key() -> str | None:
 _REAL_OPENAI_KEY = _real_openai_key() if _PAID_TESTS else None
 os.environ["OPENAI_API_KEY"] = "sk-test-not-a-real-key"
 os.environ["QDRANT_COLLECTION"] = "test_should_not_be_used"
+# No reranker model in unit tests (it would be downloaded): tests that need reranking pass a fake scorer
+os.environ["RAG_RERANK_MODEL"] = "none"
 os.environ.setdefault("QDRANT_TEST_URL", "http://localhost:6333")
 
 import socket  # noqa: E402

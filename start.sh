@@ -148,6 +148,10 @@ fi
 wait_for "$QDRANT_URL" "Qdrant" 30
 
 # --- 1. FastAPI backend ------------------------------------------------------
+step "Preparing the reranker model (downloaded once, about 0.6 GB, into models/)"
+uv run python -m rag_application.backend.rerank || die "Could not download or load the reranker model (set RAG_RERANK_MODEL=none in .env to run without it)."
+ok "Reranker ready"
+
 step "Starting FastAPI backend (port 8010)"
 start_bg "Backend" uv run uvicorn rag_application.backend.main:app --reload --port 8010
 wait_for "$BACKEND_URL" "Backend" 60 "${PIDS[${#PIDS[@]}-1]}"

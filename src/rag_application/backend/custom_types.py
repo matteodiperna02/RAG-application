@@ -47,6 +47,7 @@ class RAGCitation(pydantic.BaseModel):
     page: int | None = None  # None for chunks ingested before page numbers were stored
     text: str
     quotes: list[str] = []  # sentences of this passage the model quoted as evidence
+    rerank_score: float | None = None  # relevance from the reranker, 0-1 (ADR-0020); None without reranking
 
 class RAGSearchResult(pydantic.BaseModel):
     contexts: list[str]

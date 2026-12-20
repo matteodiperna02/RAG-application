@@ -1,5 +1,7 @@
 import logging
+import threading
 import time
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from fastapi import FastAPI
@@ -16,9 +18,10 @@ from rag_application.config import (
     INNGEST_APP_ID,
     LLM_MODEL,
     QUERY_CONCURRENCY,
+    RERANK_CANDIDATES,
     STALE_INGEST_HOURS,
 )
-from rag_application.backend import chunk_store
+from rag_application.backend import chunk_store, rerank
 from rag_application.backend.data_loader import embed_texts, file_sha256, load_and_chunk_pdf
 from rag_application.backend.vector_db import QdrantStorage, chunk_payload, point_id, scope_filter
 from rag_application.backend.answer import attach_quotes, llm_request_body, parse_answer
@@ -188,14 +191,24 @@ async def rag_query_pdf_ai(ctx: inngest.Context):
     doc_ids = ctx.event.data.get("doc_ids") or []
     legacy_sources = ctx.event.data.get("legacy_sources") or []
 
+    reranking = rerank.enabled()
+
     def _search(question: str, top_k: int = DEFAULT_TOP_K):
         query_vec = embed_texts([question])[0]
-        found = storage().search(query_vec, top_k, scope_filter(doc_ids, legacy_sources), query_text=question)
+        # With reranking, search returns more candidates and the reranker keeps the best top_k (ADR-0020)
+        limit = max(RERANK_CANDIDATES, top_k) if reranking else top_k
+        found = storage().search(query_vec, limit, scope_filter(doc_ids, legacy_sources), query_text=question)
         return RAGSearchResult(contexts=found["contexts"], sources=found["sources"], citations=found["citations"])
 
-    # LLM prompt construction
+    def _rerank(found: RAGSearchResult) -> RAGSearchResult:
+        kept = rerank.rerank(question, [c.model_dump() for c in found.citations], top_k)
+        return RAGSearchResult(
+            contexts=[c["text"] for c in kept], sources=sorted({c["source"] for c in kept}), citations=kept
+        )
 
     found = await ctx.step.run("embed-and-search", lambda: _search(question, top_k), output_type=RAGSearchResult)
+    if reranking:
+        found = await ctx.step.run("rerank", lambda: _rerank(found), output_type=RAGSearchResult)
 
     # adapter openai
     adapter = ai.openai.Adapter(
@@ -235,6 +248,21 @@ async def rag_list_documents(ctx: inngest.Context):
     return found.model_dump()
 
 
-app = FastAPI()
+def _warm_up_reranker() -> None:
+    try:
+        rerank.cross_encoder()
+    except Exception:  # noqa: BLE001 - the backend still starts; the first question will report the error
+        logging.getLogger("uvicorn").exception("could not load the reranker model")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Load the reranker in the background, so that the first question doesn't wait for it (ADR-0020)
+    if rerank.enabled():
+        threading.Thread(target=_warm_up_reranker, name="reranker-warm-up", daemon=True).start()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf, rag_query_pdf_ai, rag_list_documents, rag_cleanup_ingestions])

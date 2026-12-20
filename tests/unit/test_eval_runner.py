@@ -220,3 +220,24 @@ def test_git_state(tmp_path):
     state = report.git_state()
     assert len(state["sha"]) >= 7 and isinstance(state["dirty"], bool)
     assert report.git_state(tmp_path) == {"sha": "unknown", "dirty": None}  # not a repository
+
+
+def test_reranking_reorders_the_search_candidates(fake_client, pdfs, monkeypatch):
+    """With a reranker, search returns the candidates and the reranker picks top_k, as in rag_query_pdf_ai."""
+    from rag_application.backend import rerank
+
+    monkeypatch.setattr(rerank, "scores", lambda q, texts, model=None: [0.9 if "warranty" in t else 0.1 for t in texts])
+    storage = FakeStorage([("doc.pdf", 1, PAGE_1), ("doc.pdf", 2, PAGE_2)])
+    options = runner.RunOptions(top_k=1, judge_model=None, rerank_model="fake/model", rerank_candidates=10, rerank_threshold=0)
+    (result,) = runner.run([ITEMS[1]], storage, pdfs, options)
+    assert result["retrieved"] == [{"source": "doc.pdf", "page": 2}]  # search ranked page 1 first
+    assert "rerank" in result["latency_s"]
+
+
+def test_no_reranking_with_model_none(fake_client, pdfs, monkeypatch):
+    from rag_application.backend import rerank
+
+    monkeypatch.setattr(rerank, "scores", lambda *a, **k: pytest.fail("no reranking expected"))
+    options = runner.RunOptions(top_k=1, judge_model=None, rerank_model="none")
+    (result,) = runner.run([ITEMS[1]], FakeStorage([("doc.pdf", 1, PAGE_1), ("doc.pdf", 2, PAGE_2)]), pdfs, options)
+    assert result["retrieved"] == [{"source": "doc.pdf", "page": 1}] and "rerank" not in result["latency_s"]

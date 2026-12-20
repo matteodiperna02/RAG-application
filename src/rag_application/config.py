@@ -69,6 +69,15 @@ BM25_B = 0.75  # document-length normalization
 BM25_AVG_LEN = 256  # assumed average chunk length, in tokens after stop-word removal
 BM25_LANGUAGE = "english"  # stemmer and stop words
 
+# --- Reranking (ADR-0020, backend/rerank.py) -------------------------------------
+# A local cross-encoder (fastembed, ONNX on the CPU) reorders the RERANK_CANDIDATES passages found by search
+# and keeps the best top_k. Empty or "none" turns reranking off: search alone picks the top_k.
+RERANK_MODEL = os.getenv("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3-int8")  # env
+RERANK_CANDIDATES = int(os.getenv("RAG_RERANK_CANDIDATES", "20"))  # env; passages scored per question
+# Passages whose relevance (0-1) is below this are dropped, even if fewer than top_k remain. 0 = off.
+RERANK_THRESHOLD = float(os.getenv("RAG_RERANK_THRESHOLD", "0"))  # env
+MODELS_DIR = Path(os.getenv("RAG_MODELS_DIR", "models")).resolve()  # env; downloaded models, relative to the working directory
+
 # --- Evaluation (docs/development.md § 7) -------------------------------------------
 EVAL_COLLECTION = os.getenv("RAG_EVAL_COLLECTION", "eval_corpus")  # env; recreated on every eval run
 EVAL_JUDGE_MODEL = os.getenv("RAG_EVAL_JUDGE_MODEL", "gpt-4o")  # env; grades answers, never answers

@@ -11,6 +11,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.165.2",
+    "fastembed>=0.10.0",
     "inngest>=0.5.20",
     "llama-index-core>=0.14.26",
     "llama-index-readers-file>=0.8.0",

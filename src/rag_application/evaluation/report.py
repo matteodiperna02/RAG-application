@@ -175,6 +175,7 @@ def format_summary(report: dict) -> str:
         f"Eval {meta['timestamp']}  git {meta['git']['sha']}{' (dirty)' if meta['git'].get('dirty') else ''}  "
         f"top_k={meta['top_k']}  search={meta['config'].get('search_mode', 'dense')}  "
         f"threshold={meta['config'].get('score_threshold', 0)}  "
+        f"rerank={(meta['config'].get('rerank') or {}).get('model', 'off')}  "
         f"llm={meta['config']['llm_model']}  judge={meta['judge_model'] or 'off'}",
         "",
     ]

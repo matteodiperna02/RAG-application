@@ -64,7 +64,7 @@ def test_query_result_output_contract():
     """The run output read by rag_client.ask and documented in docs/interfaces.md."""
     out = next(m for m in MODELS if isinstance(m, RAGQueryResult)).model_dump()
     assert set(out) == {"answer", "sources", "num_contexts", "citations"}
-    assert set(out["citations"][0]) == {"doc_id", "source", "page", "text", "quotes"}
+    assert set(out["citations"][0]) == {"doc_id", "source", "page", "text", "quotes", "rerank_score"}
 
 
 def test_upsert_result_output_contract():

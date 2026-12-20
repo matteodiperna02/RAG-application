@@ -110,7 +110,8 @@ Without `doc_ids` and `legacy_sources` (or with both empty), every document is s
       "source": "GraphTheory.pdf",
       "page": 12,
       "text": "full text of the retrieved chunk ...",
-      "quotes": ["A graph is bipartite if its vertex set can be partitioned into two sets ..."]
+      "quotes": ["A graph is bipartite if its vertex set can be partitioned into two sets ..."],
+      "rerank_score": 0.93
     }
   ]
 }
@@ -121,7 +122,7 @@ Without `doc_ids` and `legacy_sources` (or with both empty), every document is s
 | `answer` | string | The model's answer. If the passages don't contain it, the answer says so. |
 | `sources` | string[] | Distinct `source` values of the retrieved passages, sorted. Two documents with the same name appear once here: tell them apart by `citations[].doc_id`. |
 | `num_contexts` | integer | Number of passages sent to the model. |
-| `citations` | `RAGCitation[]` | One entry per retrieved passage, most similar first. `quotes` holds the sentences the model quoted from that passage (empty if none). The UI shows as sources only the documents with at least one quote. |
+| `citations` | `RAGCitation[]` | One entry per retrieved passage, most relevant first (by the reranker's `rerank_score` when reranking is on, otherwise by search rank). `quotes` holds the sentences the model quoted from that passage (empty if none). The UI shows as sources only the documents with at least one quote. |
 
 ### 3.4 LLM response schema (`ANSWER_FORMAT`)
 
@@ -200,7 +201,7 @@ Defined in [src/rag_application/backend/custom_types.py](../src/rag_application/
 | `RAGCleanupResult` | `discarded: int` | Output of the daily clean-up |
 | `RAGUpsertResult` | `ingested: int` | Output of each `embed-and-upsert-N` |
 | `RAGIngestResult` | `doc_id: str`, `source_name: str`, `ingested: int`, `deleted: int`, `superseded: bool = False` | Output of the ingest run |
-| `RAGCitation` | `doc_id: str \| None = None`, `source: str`, `page: int \| None`, `text: str`, `quotes: list[str] = []` | One retrieved passage; `doc_id` is `None` for 0.1.0 points |
+| `RAGCitation` | `doc_id: str \| None = None`, `source: str`, `page: int \| None`, `text: str`, `quotes: list[str] = []`, `rerank_score: float \| None = None` | One retrieved passage; `doc_id` is `None` for 0.1.0 points; `rerank_score` is the reranker's relevance, 0–1, and `None` when reranking is off ([ADR-0020](adr/0020-local-cross-encoder-reranking.md)) |
 | `RAGSearchResult` | `contexts: list[str]`, `sources: list[str]`, `citations: list[RAGCitation]` | Output of `embed-and-search` |
 | `RAGQueryResult` | `answer: str`, `sources: list[str]`, `num_contexts: int`, `citations: list[RAGCitation]` | Output of the query run |
 

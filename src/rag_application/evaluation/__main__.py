@@ -5,8 +5,8 @@
     uv run python -m rag_application.evaluation check [REPORT.json]     # regressions against eval/baseline.json
     uv run python -m rag_application.evaluation validate                # golden set consistency, no network
 
-`run` needs Qdrant and a real OPENAI_API_KEY, and costs money: well under one US dollar with the default
-golden set and judge (see docs/development.md § 7).
+`run` needs Qdrant and a real OPENAI_API_KEY, and costs money: about 0.70 US dollars with the default golden
+set and judge, a few cents with --no-judge (see docs/development.md § 7).
 """
 
 import argparse
@@ -34,10 +34,14 @@ from rag_application.config import (
     QDRANT_URL,
     DEDUP_JACCARD,
     QUANTIZATION_OVERSAMPLING,
+    RERANK_CANDIDATES,
+    RERANK_MODEL,
+    RERANK_THRESHOLD,
     SCORE_THRESHOLD,
     SEARCH_MODE,
     SEARCH_MODES,
 )
+from rag_application.backend import rerank
 from rag_application.backend.sparse import ENCODER_VERSION
 from rag_application.evaluation import dataset, report, runner
 from rag_application.evaluation.judge import JUDGE_RUBRIC_VERSION
@@ -49,6 +53,9 @@ def run_eval(
     judge_model: str | None = EVAL_JUDGE_MODEL,
     search_mode: str = SEARCH_MODE,
     score_threshold: float = SCORE_THRESHOLD,
+    rerank_model: str = RERANK_MODEL,
+    rerank_candidates: int = RERANK_CANDIDATES,
+    rerank_threshold: float = RERANK_THRESHOLD,
     only: list[str] | None = None,
     collection: str = EVAL_COLLECTION,
     qdrant_url: str = QDRANT_URL,
@@ -69,14 +76,19 @@ def run_eval(
             raise ValueError(f"unknown item ids: {', '.join(sorted(unknown))}")
         items = [i for i in items if i.id in set(only)]
 
+    options = runner.RunOptions(
+        top_k=top_k, judge_model=judge_model, search_mode=search_mode, score_threshold=score_threshold,
+        rerank_model=rerank_model, rerank_candidates=rerank_candidates, rerank_threshold=rerank_threshold,
+    )
+    if options.reranking:
+        rerank.check_model(rerank_model)  # before indexing anything: fail fast on a wrong or non-commercial model
+
     storage = runner.fresh_storage(collection, qdrant_url)
     try:
         with tempfile.TemporaryDirectory(prefix="rag-eval-") as tmp:
             pdfs = dataset.build_pdfs(corpus, Path(tmp))
             corpus_stats = runner.ingest_corpus(storage, pdfs)
-            results = runner.run(items, storage, pdfs, runner.RunOptions(
-                    top_k=top_k, judge_model=judge_model, search_mode=search_mode, score_threshold=score_threshold
-                ), progress)
+            results = runner.run(items, storage, pdfs, options, progress)
     finally:
         if not keep_collection:
             storage.client.delete_collection(collection)
@@ -104,6 +116,10 @@ def run_eval(
             "dedup_jaccard": DEDUP_JACCARD,
             "quantization": {"type": "int8", "rescore": True, "oversampling": QUANTIZATION_OVERSAMPLING},
             "hybrid_prefetch": HYBRID_PREFETCH,
+            "rerank": (
+                {"model": rerank_model, "candidates": rerank_candidates, "threshold": rerank_threshold}
+                if options.reranking else None
+            ),
             "bm25": {"encoder_version": ENCODER_VERSION, "k1": BM25_K1, "b": BM25_B, "avg_len": BM25_AVG_LEN, "language": BM25_LANGUAGE},
         },
     }
@@ -127,6 +143,13 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--search-mode", choices=SEARCH_MODES, default=SEARCH_MODE, help="default: %(default)s (RAG_SEARCH_MODE)")
     p_run.add_argument(
         "--score-threshold", type=float, default=SCORE_THRESHOLD, help="minimum cosine similarity; 0 = off (default: %(default)s)"
+    )
+    p_run.add_argument(
+        "--rerank-model", default=RERANK_MODEL, help="cross-encoder, or 'none' for no reranking (default: %(default)s)"
+    )
+    p_run.add_argument("--rerank-candidates", type=int, default=RERANK_CANDIDATES, help="default: %(default)s")
+    p_run.add_argument(
+        "--rerank-threshold", type=float, default=RERANK_THRESHOLD, help="minimum relevance 0-1; 0 = off (default: %(default)s)"
     )
     p_run.add_argument("--judge-model", default=EVAL_JUDGE_MODEL)
     p_run.add_argument("--only", help="comma-separated item ids, e.g. msa-01,hx-02")
@@ -178,6 +201,9 @@ def main(argv: list[str] | None = None) -> int:
         judge_model=None if args.no_judge else args.judge_model,
         search_mode=args.search_mode,
         score_threshold=args.score_threshold,
+        rerank_model=args.rerank_model,
+        rerank_candidates=args.rerank_candidates,
+        rerank_threshold=args.rerank_threshold,
         only=only,
         collection=args.collection,
         keep_collection=args.keep_collection,
