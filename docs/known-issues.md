@@ -1,6 +1,6 @@
 # Known issues and roadmap
 
-Status as of version 0.4.0 (2026-12-19).
+Status as of version 0.5.0 (2026-12-20).
 
 ---
 
@@ -53,15 +53,26 @@ The first items of the [optimization analysis](optimization-analysis.md) (§ 8, 
 | 3 | ✅ **Flow control** (KI-8) and **store-then-switch, parallel ingestion** (KI-12) ([ADR-0017](adr/0017-parallel-store-then-switch-ingestion.md)). | **Done:** a failed re-ingestion leaves the old version searchable. |
 | 4 | ✅ **Similarity threshold, deduplication, int8 quantization** ([ADR-0018](adr/0018-quantization-threshold-dedup.md)). | **Done:** 60 % of unrelated passages dropped, 4× less vector RAM, no regression. |
 
-### 2.4 Later versions
+### 2.4 Version 0.5.0: better ranking (released 2026-12-20)
+
+The next items of the [optimization analysis](optimization-analysis.md) (§ 8, phase 1) and the license.
+
+| # | Item | Done when |
+|---|---|---|
+| 1 | ✅ **AGPL-3.0 license** ([ADR-0019](adr/0019-agpl-license.md)), solves KI-15. | **Done:** `LICENSE` in the repository, source link in the UI, license test on every dependency. |
+| 2 | ✅ **Golden set v2:** 128 questions on 8 documents ([development.md § 7.8](development.md#78-golden-set-v2-and-its-baseline-050)). | **Done:** new baseline, recall@5 0.978, correctness 0.965. |
+| 3 | ✅ **Local cross-encoder reranker** ([ADR-0020](adr/0020-local-cross-encoder-reranking.md)). | **Done:** MRR 0.767 → 0.794, recall@1 0.570 → 0.622, no regression. |
+
+### 2.5 Later versions
 
 Ordered by priority.
 
-1. **Better ranking (0.5.0):** ✅ a larger golden set (128 questions, [development.md § 7.8](development.md#78-golden-set-v2-and-its-baseline-050)), then a local cross-encoder reranker with a relevance threshold ([optimization-analysis.md § 3.2](optimization-analysis.md#32-reranking)).
-2. **Document management:** delete stored documents from the UI (KI-7). Listing, opening and selecting them is done (0.3.0, [ADR-0013](adr/0013-document-library-and-scoped-questions.md)).
-3. **Conversation:** pass recent messages to the query function (KI-6).
-4. **Production readiness:** `is_production=True` with keys, hosted Qdrant, object storage for PDFs (KI-5), authentication (KI-9), container images for backend and UI.
-5. **OCR** for scanned PDFs (KI-3).
+1. **The RAG as a reusable API (0.6.0 → 1.0.0)**, planned in [plans/1.0.0-reusable-rag-api.md](plans/1.0.0-reusable-rag-api.md):
+   - **0.6.0 core service:** one `RAGService` used by every adapter; metadata database; file store; questions answered without Inngest; server-side evidence; delete documents (KI-7); migration of 0.1.0 data (KI-13).
+   - **0.7.0 public API (beta):** `/v1` REST API with workspaces and API keys (KI-9), uploads over HTTP instead of local paths (KI-5); the conversation's previous turns sent by the client (part of KI-6); Streamlit becomes an API client.
+   - **0.8.0 deployment and clients:** one container image, `docker compose up`, production Inngest, S3 and PostgreSQL, Python client, generated TypeScript client.
+   - **1.0.0 hardening:** security, observability, performance targets, per-workspace language (KI-14), backups, frozen `/v1` contract.
+2. **OCR** for scanned PDFs (KI-3), after 1.0.0.
 
 Ideas that aren't planned for a version yet are in [future-features.md](future-features.md). The technical analysis behind the later items (retrieval quality, cost, latency, cloud deployment) is in [optimization-analysis.md](optimization-analysis.md).
 

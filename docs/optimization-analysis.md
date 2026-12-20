@@ -112,6 +112,8 @@ Items are ordered by expected impact on answer quality per unit of effort.
 
 ### 3.2 Reranking
 
+> **Status: implemented** on 2026-12-20 ([ADR-0020](adr/0020-local-cross-encoder-reranking.md)): local `bge-reranker-v2-m3` (int8, fastembed, CPU) on 10 candidates, as a step `rerank`. Measured: recall@1 0.570 → 0.622, MRR 0.767 → 0.794, recall@5 unchanged, about +1.4 s per question. The relevance threshold exists (`RAG_RERANK_THRESHOLD`) but is off until calibrated. 20 candidates measured worse than 10.
+
 **Problem.** The top-k from a vector index is ordered by embedding similarity, which is a coarse signal. With `top_k=5`, a relevant chunk ranked 8th never reaches the model.
 
 **Proposal.** Retrieve more candidates (30–50) and reorder them with a cross-encoder reranker, which reads question and passage together, then send the best `top_k` to the LLM.
@@ -447,7 +449,7 @@ Effort is for one developer familiar with the codebase. Impact: **H** high, **M*
 | 1.1b | ✅ Grow the golden set: more and longer documents, harder questions, so saturated metrics can move (done 2026-12-19: 128 questions, 8 documents) | § 2 | H | 2–3 days |
 | 1.2 | ✅ Collection aliases and re-index tooling (with 1.3) | § 3.1 | M | 1 day |
 | 1.3 | ✅ Hybrid search (dense + BM25, RRF), implemented 2026-12-17; MRR 0.682 → 0.758 | § 3.1 | H | 2–3 days |
-| 1.4 | Reranking with a relevance threshold | § 3.2 | H | 1–2 days |
+| 1.4 | ✅ Reranking with a relevance threshold (done 2026-12-20, [ADR-0020](adr/0020-local-cross-encoder-reranking.md); threshold not yet calibrated) | § 3.2 | H | 1–2 days |
 | 1.5 | Small-to-big chunking with headings | § 3.3 | H | 2–4 days |
 | 1.6 | Contextual chunk enrichment | § 3.4 | M–H | 2 days |
 | 1.7 | Query rewriting with chat history (KI-6) | § 3.5 | M | 2 days |

@@ -37,6 +37,8 @@ Symptoms, causes and fixes, grouped by the component where the symptom shows up.
 | `ModuleNotFoundError: main` | Used `main:app`. | Use the full module path above. |
 | `curl :8010/api/inngest` can't connect | uvicorn isn't running or crashed at import. | Read the traceback in Terminal 1. |
 | `openai.OpenAIError: The api_key client option must be set` in a run's `embed-and-*` step | `OPENAI_API_KEY` missing. The OpenAI client is created at the first embedding, so uvicorn starts without the key and the error shows up in the Inngest run. | Add it to `.env` in the project root and restart uvicorn. |
+| `start.sh` stops at "Preparing the reranker model", or a run fails in step `rerank` | The model couldn't be downloaded (no network, Hugging Face unreachable) or `RAG_RERANK_MODEL` names an unknown or non-commercial model. | Check the network and run `uv run python -m rag_application.backend.rerank` to see the error; or set `RAG_RERANK_MODEL=none` in `.env` to answer without reranking. |
+| Questions take 1–3 s longer than before 0.5.0 | The reranker runs on the CPU ([ADR-0020](adr/0020-local-cross-encoder-reranking.md)). | Expected. Fewer candidates (`RAG_RERANK_CANDIDATES`) are faster; `RAG_RERANK_MODEL=none` turns it off. |
 | `[Errno 48] Address already in use` | Another process uses port 8010. | Stop it (`lsof -i :8010`) or run uvicorn with `--port 8011` and change the Inngest `-u` URL. |
 
 ---

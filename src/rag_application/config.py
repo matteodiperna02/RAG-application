@@ -73,7 +73,7 @@ BM25_LANGUAGE = "english"  # stemmer and stop words
 # A local cross-encoder (fastembed, ONNX on the CPU) reorders the RERANK_CANDIDATES passages found by search
 # and keeps the best top_k. Empty or "none" turns reranking off: search alone picks the top_k.
 RERANK_MODEL = os.getenv("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3-int8")  # env
-RERANK_CANDIDATES = int(os.getenv("RAG_RERANK_CANDIDATES", "20"))  # env; passages scored per question
+RERANK_CANDIDATES = int(os.getenv("RAG_RERANK_CANDIDATES", "10"))  # env; passages scored per question (10 beat 20 on the golden set, ADR-0020)
 # Passages whose relevance (0-1) is below this are dropped, even if fewer than top_k remain. 0 = off.
 RERANK_THRESHOLD = float(os.getenv("RAG_RERANK_THRESHOLD", "0"))  # env
 MODELS_DIR = Path(os.getenv("RAG_MODELS_DIR", "models")).resolve()  # env; downloaded models, relative to the working directory

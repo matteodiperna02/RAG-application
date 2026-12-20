@@ -8,7 +8,7 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 
 | Version | Status | Next version |
 |---|---|---|
-| **`0.4.0`** (2026-12-19) | Measurable retrieval quality: offline evaluation suite, hybrid search (meaning + exact words), parallel and safer ingestion, leaner and cheaper search, flow control. Single host, development mode | `0.5.0` (in development): better ranking with a local reranker, see [§ 12.1](#121-next-version-050-unreleased-better-ranking); later versions move toward the hosted multi-tenant service ([roadmap](#12-version-and-roadmap)) |
+| **`0.5.0`** (2026-12-20) | Better ranking: a local cross-encoder reranker reorders the passages found by search, a harder 128-question golden set measures it, and the project is open source under the AGPL-3.0. Single host, development mode | `0.6.0` (in development): one core service behind every interface, the first step toward using the RAG as an API from other software, see [§ 12.1](#121-next-version-060-unreleased-core-service) and the [plans](docs/plans/1.0.0-reusable-rag-api.md) |
 
 ---
 
@@ -37,12 +37,13 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
 |---|---|
 | **PDF ingestion** | Upload one or more PDFs (up to 50 MB each, hundreds of pages) from the browser. Each one is split into chunks, embedded and stored in a vector database in batches of 100, with the page number of every chunk. |
 | **Hybrid search** | Each question is matched both by meaning (embeddings) and by its exact words (BM25), and the two rankings are fused, so contract numbers, error codes and names are found even when the wording differs ([ADR-0016](docs/adr/0016-hybrid-search-bm25-rrf.md)). |
-| **Grounded answers** | Questions are answered by `gpt-4o-mini` using only the top-k most similar passages (k is adjustable from 1 to 20). If the passages don't contain the answer, the model says so. |
+| **Reranking** | A local model (`bge-reranker-v2-m3`, no external service, no per-call cost) rereads the 10 best passages together with the question and puts the most relevant first: the right page comes first more often, especially for codes and exact facts ([ADR-0020](docs/adr/0020-local-cross-encoder-reranking.md)). Downloaded once (about 0.6 GB); `RAG_RERANK_MODEL=none` turns it off. |
+| **Grounded answers** | Questions are answered by `gpt-4o-mini` using only the top-k most relevant passages (k is adjustable from 1 to 20). If the passages don't contain the answer, the model says so. |
 | **Sources and evidence** | Each answer lists the files the model quoted, with pages. Clicking a source opens the PDF with the quoted sentences highlighted and zoomed in. Files that were retrieved but not quoted aren't listed. |
 | **Document library** | The sidebar lists every stored document, from all sessions. Click one to read it; uncheck documents to leave them out of your questions. |
 | **Document identity** | A document is identified by the hash of its bytes, not its name. Re-uploading the same file never duplicates it, and a new version leaves no stale chunks behind. With **Replace documents with the same name** on, a new file replaces the stored one with that name; off, both are kept and listed apart. |
 | **Observability** | Every ingestion and every question is a traced Inngest run: inputs, step outputs, LLM call, timings, errors and automatic retries are visible in a dashboard. |
-| **Automated tests** | `uv run pytest` runs about 360 tests in about half a minute: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
+| **Automated tests** | `uv run pytest` runs about 390 tests in about half a minute: unit tests without network, integration tests on a temporary Qdrant collection, and a smoke test of the backend. |
 | **Quality evaluation** | `uv run python -m rag_application.evaluation run` measures retrieval (recall, MRR, nDCG), answers (faithfulness, relevance, correctness, judged by an LLM), evidence and refusals on a 128-question golden set over eight fictitious documents, and compares them with a committed baseline ([docs/development.md § 7](docs/development.md#7-evaluation)). |
 
 ---
@@ -54,8 +55,9 @@ Users upload PDFs and ask questions about them in a chat. An OpenAI model answer
           (PDFReader)               (SentenceSplitter)                     (text-embedding-3-large, 3072 dims)
                                                                            + BM25 word weights (local)
 
- QUERY    question ──▶ embedding ──▶ top-k similar chunks ──▶ gpt-4o-mini (JSON: answer + quotes) ──▶ answer + sources
-                                     (Qdrant: cosine + BM25, fused with RRF)                             + highlighted evidence
+ QUERY    question ──▶ embedding ──▶ 10 candidate chunks ──▶ reranker ──▶ top-k ──▶ gpt-4o-mini (JSON: answer + quotes) ──▶ answer + sources
+                                     (Qdrant: cosine + BM25,   (bge-reranker-v2-m3,                                          + highlighted evidence
+                                      fused with RRF)           local, CPU)
 ```
 
 The system runs as four local processes:
@@ -86,6 +88,7 @@ The UI never calls the API directly: it sends **events** (`rag/ingest_pdf`, `rag
 | `openai` | 3.65.0 | Embeddings (`text-embedding-3-large`) |
 | `qdrant-client` | 1.20.0 | Client for the Qdrant vector database |
 | `snowballstemmer` | 3.2.1 | Word stemming for the BM25 half of hybrid search |
+| `fastembed` | 0.10.0 | Runs the local reranker model (ONNX, CPU) |
 | `python-dotenv` | 1.2.4 | Loads `OPENAI_API_KEY` from `.env` |
 | `streamlit[pdf]` | 1.68.0 | Web UI, including the embedded PDF viewer |
 | `pymupdf` | 2.2 | Locates and highlights evidence inside the PDF in the UI |
@@ -338,7 +341,7 @@ The run output appears under **Runs**. Full event and output schemas: [docs/inte
 | Inngest dashboard → **Apps** | `rag_app`, synced, no errors |
 | Ingest a PDF from the UI | Inngest **Runs**: `RAG: Ingest PDF` completed, steps `load-and-chunk`, `embed-and-upsert-1` (one per 100 chunks, in parallel) and `activate`; output `{"doc_id": "…", "source_name": "file.pdf", "ingested": N, "deleted": M, "superseded": false}` |
 | Qdrant dashboard → **Collections** | `docs` (or `docs_v2` with alias `docs` after a re-index), vectors `dense` (3072, Cosine) and `bm25` (sparse); N new points, each with `doc_id` and `source` in its payload, and M points fewer from earlier copies |
-| Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search` and `llm-answer` |
+| Ask a question | Inngest **Runs**: `RAG: Query PDF` completed, steps `embed-and-search`, `rerank` and `llm-answer` |
 
 The automated tests don't cover the Streamlit UI: for that, a step-by-step manual test plan is in [docs/development.md § 5](docs/development.md#5-manual-test-plan). For errors, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
@@ -383,18 +386,23 @@ Full walkthrough with all screenshots, from the empty start page to scoped quest
 
 The project follows [Semantic Versioning](https://semver.org/); every change is listed in the [CHANGELOG](CHANGELOG.md).
 
-**Current version: `0.4.0`.** Below, the version in development and every published version with the features it added; the technical details of each change are in the [CHANGELOG](CHANGELOG.md).
+**Current version: `0.5.0`.** Below, the version in development and every published version with the features it added; the technical details of each change are in the [CHANGELOG](CHANGELOG.md).
 
-### 12.1 Next version `0.5.0` (unreleased): better ranking
+### 12.1 Next version `0.6.0` (unreleased): core service
 
-The next items of the [optimization analysis](docs/optimization-analysis.md): a larger and harder golden set, so that changes the current one can't tell apart become measurable, then a local cross-encoder reranker. Nothing is merged yet; features are listed here as they land.
+The first of four versions that make the RAG usable from other software through an API ([plans](docs/plans/1.0.0-reusable-rag-api.md), [0.6.0 plan](docs/plans/0.6.0-core-service.md)): one `RAGService` used by every interface, a metadata database, a file store, questions answered without Inngest, evidence built on the server, document deletion. Nothing is merged yet; features are listed here as they land.
+
+### 12.2 Version `0.5.0` (2026-12-20): better ranking
+
+The next items of the [optimization analysis](docs/optimization-analysis.md): a larger and harder golden set, so that changes the old one couldn't tell apart become measurable, then a local cross-encoder reranker.
 
 | Feature | What it does |
 |---|---|
+| **Reranking** | A local cross-encoder (`bge-reranker-v2-m3`, int8, run by fastembed on the CPU) reorders the 10 best passages found by search and keeps the top-k, in a new step `rerank`. On the golden set: the right page first for 62 % of the questions instead of 57 % (MRR 0.767 → 0.794), recall@5 unchanged, about +1.4 s per question ([ADR-0020](docs/adr/0020-local-cross-encoder-reranking.md)). The model is downloaded once by `start.sh` (about 0.6 GB, in `models/`); models whose license forbids commercial use are refused. |
 | **Harder golden set** | The evaluation's golden set grows from 60 to 128 questions and from 5 to 8 documents, with questions worded differently from the text, values read from tables, two annual reports to tell apart and questions that look answerable but aren't. The old set scored 1.000 on recall@5 and on answer quality, so no improvement could show there; the new baseline is recall@5 0.978, correctness 0.965, correct refusals 0.923 ([docs/development.md § 7.8](docs/development.md#78-golden-set-v2-and-its-baseline-050)). |
 | **Open-source license** | The project is licensed under the AGPL-3.0 ([LICENSE](LICENSE), [ADR-0019](docs/adr/0019-agpl-license.md)), so it can be offered as a hosted service with PyMuPDF and without a commercial license. The sidebar links to the source code (`RAG_SOURCE_URL`), and a test fails if a dependency with an incompatible license is added. |
 
-### 12.2 Version `0.4.0` (2026-12-19): measurable retrieval quality
+### 12.3 Version `0.4.0` (2026-12-19): measurable retrieval quality
 
 The first items of the [optimization analysis](docs/optimization-analysis.md): measure quality first, then improve the ranking, which the measurement showed to be the weak point.
 
@@ -411,7 +419,7 @@ The first items of the [optimization analysis](docs/optimization-analysis.md): m
 
 **Upgrading from 0.3.0:** collections created before 0.4.0 have no BM25 vectors and are searched by meaning only, with a warning in the backend log. Run the re-index once, with the app stopped: `uv run python -m rag_application.backend.reindex` (`--dry-run` shows what it would do). It copies the stored embeddings (no OpenAI cost), saves a backup in `qdrant_backups/` and quantizes the copy ([docs/development.md § 6.5](docs/development.md#65-re-index-the-collection)). Then restart the backend. If the collection is already hybrid, `reindex --quantize` is enough to get int8 quantization.
 
-### 12.3 Version `0.3.0` (2026-12-13): document library
+### 12.4 Version `0.3.0` (2026-12-13): document library
 
 Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as a source.
 
@@ -427,7 +435,7 @@ Requested after a manual test of 0.2.0, in which an unrelated PDF was listed as 
 | **New Inngest function** | `RAG: List documents` (event `rag/list_documents`), which the library uses; the query event accepts `doc_ids` and `legacy_sources` to limit the search. |
 | **One-command start** | `./start.sh` checks the prerequisites, starts Qdrant, backend, Inngest and UI in order, and stops them all with `Ctrl+C` or `./stop.sh` ([§ 7](#7-running-the-application)). |
 
-### 12.4 Version `0.2.0` (2026-12-13): a stable base
+### 12.5 Version `0.2.0` (2026-12-13): a stable base
 
 Solved the three issues that kept the first release from being a reliable core for the product, because every later feature depends on them.
 
@@ -445,7 +453,7 @@ Solved the three issues that kept the first release from being a reliable core f
 
 **Upgrading from 0.1.0:** documents ingested by 0.1.0 have no content hash. They stay searchable (marked *0.1.0* in the library), and re-uploading one with *Replace* on removes its old chunks. To start clean instead, delete the `docs` collection in the Qdrant dashboard and the `uploads/` folder, then re-ingest your PDFs.
 
-### 12.5 Version `0.1.0` (2026-12-08): first end-to-end release
+### 12.6 Version `0.1.0` (2026-12-08): first end-to-end release
 
 The first end-to-end RAG pipeline.
 

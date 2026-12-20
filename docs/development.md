@@ -198,7 +198,7 @@ Prerequisites: all four processes running, and a text-based PDF (not a scan).
 | T6 | Ask a question answered in the PDF | Answer plus "Sources · 1 file(s), 5 passages" with pages |
 | T7 | Click the source | Right-hand drawer, background blurred, no scrollbar on the drawer; Evidence view with one highlighted quote at a time and ‹ › navigation across evidences; "Whole document" view one page at a time; zoom 100–275 % changes the image size (the image area scrolls); download icon in the toolbar |
 | T8 | Ask something not in the PDF | The answer says the documents don't contain it; no source listed, caption "No source quoted · N passages retrieved" |
-| T9 | Set "Passages to retrieve" to 1, then ask | "1 passages"; the `embed-and-search` output in Inngest has one context |
+| T9 | Set "Passages to retrieve" to 1, then ask | "1 passages"; in Inngest the `rerank` output has one context (`embed-and-search` has 10, the candidates; with `RAG_RERANK_MODEL=none` there is no `rerank` step and `embed-and-search` has one) |
 | T10 | Stop Qdrant, ask a question | The run fails and retries in Inngest; the UI shows "Couldn't get an answer: the run failed…" |
 | T11 | Clear chat, then **Clear** in the confirmation | History empty; documents still searchable |
 | T12 | Restart everything, ask about a PDF ingested earlier | Answered; source preview still works (file is in `uploads/<doc_id>/`) |
@@ -402,6 +402,23 @@ Baseline recorded on 2026-12-19 with the 0.4.0 retrieval (hybrid search, thresho
 | By type: recall@5 / correctness | `paraphrase` 0.938 / 0.875, `multi_doc` 0.850 / 0.800, the others 1.000 / 1.000 | The two kinds of question that reranking should help. |
 
 Items with low scores, as reviewed: `par-03` (retrieval misses the page), `un-08` (2025 figure taken for 2024), `md-02` and `fs-16` (the model reasons wrongly from the right passage), `md-07` and `md-08` (one of the two documents missing). `md-04` scores 3 for correctness because its reference answer also gives the percentage (about 60 %), which the question doesn't explicitly ask for: a known strictness of that item, kept so that this baseline stays comparable.
+
+### 7.9 Reranking (0.5.0)
+
+`run --no-judge` with the local cross-encoder of [ADR-0020](adr/0020-local-cross-encoder-reranking.md), against the baseline of § 7.8 (recorded without reranking):
+
+| Metric | Baseline | Reranker, 10 candidates (default) | Reranker, 20 candidates |
+|---|---|---|---|
+| recall@1 | 0.570 | 0.622 | 0.622 |
+| MRR | 0.767 | 0.794 | 0.783 |
+| nDCG@5 | 0.814 | 0.840 | 0.823 |
+| recall@5 | 0.978 | 0.978 | 0.948 |
+| false refusals | 0.009 | 0.017 | 0.035 |
+| retrieval latency p50 / p95 | 0.19 / 0.25 s | 1.60 / 2.77 s | 2.49 / 3.96 s |
+
+`check` reports no regression with 10 candidates. The gain is in `keyword`, `fact` and `multi_page` questions; `paraphrase`, `table` and `multi_doc` lose a little MRR. With 20 candidates the reranker prefers 2024 report pages to the right 2025 ones more often. Details and the offline comparison of three models: ADR-0020. The baseline isn't replaced: a judged run with reranking would be needed (§ 7.5).
+
+Compare reranker settings with `--rerank-model`, `--rerank-candidates`, `--rerank-threshold`; `--rerank-model none` measures search alone.
 
 ---
 
